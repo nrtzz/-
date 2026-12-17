@@ -86,3 +86,6 @@ tests/e2e/artifacts/
 
 # Local-only test credentials (never commit)
 test.yaml
+
+# Company OpenAI relay preset (shared internally with colleagues, never commit)
+company-openai.env

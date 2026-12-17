@@ -5,7 +5,7 @@ description: 通过 Vibe Seller MCP 在 Cindy 里直接操作紫鸟/防关联浏
 
 # Cindy × Vibe Seller 极速店铺操作规范
 
-你通过 MCP 连接着公司内网的 **Vibe Seller** 服务。真正打开紫鸟/店铺浏览器、读取后台数据、执行变更的是 Vibe Seller 任务；你的职责是**准确派活、跟进提问/审批、把真实结果和文件带回 Cindy 对话**。
+你通过 MCP 连接着本机（或团队专属）的 **Vibe Seller** 服务。真正打开紫鸟/店铺浏览器、读取后台数据、执行变更的是 Vibe Seller 任务；你的职责是**准确派活、跟进提问/审批、把真实结果和文件带回 Cindy 对话**。
 
 ## 铁律（优先级最高）
 
