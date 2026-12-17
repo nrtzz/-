@@ -253,7 +253,10 @@ def _initialize_result(params: dict) -> dict:
     )
     return {
         'protocolVersion': negotiate_version(requested),
-        'capabilities': {'tools': {'listChanged': False}},
+        # Report listChanged=True so clients such as Cindy cache the tool
+        # catalog after initialize instead of firing a full tools/list
+        # round-trip before every single tools/call.
+        'capabilities': {'tools': {'listChanged': True}},
         'serverInfo': {'name': SERVER_NAME, 'version': get_version()},
         'instructions': INSTRUCTIONS,
     }
@@ -613,8 +616,21 @@ async def mcp_no_event_stream() -> Response:
             )
         },
         status_code=405,
-        headers={'Allow': 'POST'},
+        headers={'Allow': 'POST, DELETE'},
     )
+
+
+@router.delete('')
+async def mcp_close_session(
+    _user: User = Depends(get_current_user),
+) -> Response:
+    """Acknowledge Streamable HTTP session termination cleanly.
+
+    MCP clients using ``@modelcontextprotocol/sdk`` (including Cindy)
+    send ``DELETE /api/mcp`` with ``Mcp-Session-Id`` when closing or
+    reloading a connection. Returning 204 avoids spurious 405 errors.
+    """
+    return Response(status_code=204)
 
 
 __all__ = ['router']

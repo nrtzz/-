@@ -17,6 +17,12 @@ describe('buildSnippets', () => {
   it('points every URL-bearing snippet at the given address', () => {
     const s = buildSnippets(TOKEN, 'http://192.168.1.50:7777')
     const url = 'http://192.168.1.50:7777/api/mcp'
+    expect(s.cindyForm).toEqual({
+      name: 'vibe-seller',
+      transport: 'HTTP',
+      url,
+      token: TOKEN,
+    })
     expect(s.claudeCode).toContain(
       `claude mcp add --scope user --transport http vibe-seller ${url}`,
     )

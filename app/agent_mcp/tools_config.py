@@ -75,7 +75,14 @@ _ZINIAO_EDIT_FIELDS = (
 
 # Profile create/update body fields (the POST/PUT routes take a
 # plain dict; these are the keys they read).
-_PROFILE_BODY_FIELDS = ('name', 'env', 'description', 'load_global_mcp')
+_PROFILE_BODY_FIELDS = (
+    'name',
+    'env',
+    'description',
+    'load_global_mcp',
+    'backend',
+    'protocol',
+)
 
 _ZINIAO_ACTIONS = (
     'list',
@@ -316,10 +323,13 @@ def _merged_env(incoming: dict, stored: dict) -> dict:
             'env': {
                 'type': 'object',
                 'description': (
-                    'Env vars, e.g. {"ANTHROPIC_BASE_URL": …, '
-                    '"ANTHROPIC_MODEL": …, "ANTHROPIC_AUTH_TOKEN": …}. '
-                    'Use presets first and override. A model that is '
-                    'not Claude needs CLAUDE_CODE_AUTO_COMPACT_WINDOW: '
+                    'Env vars, e.g. {"OPENAI_BASE_URL": …, '
+                    '"OPENAI_MODEL": …, "OPENAI_API_KEY": …} for '
+                    'backend="codex" (OpenAI Responses), or '
+                    '{"ANTHROPIC_BASE_URL": …, "ANTHROPIC_MODEL": …, '
+                    '"ANTHROPIC_AUTH_TOKEN": …} for backend="claude". '
+                    'Use presets first and override. A non-Claude '
+                    'Anthropic model needs CLAUDE_CODE_AUTO_COMPACT_WINDOW: '
                     'its context window in tokens (at least 100000; '
                     'presets carry it). On update the env '
                     'MERGES with the stored one: keys you omit stay '
@@ -328,6 +338,24 @@ def _merged_env(incoming: dict, stored: dict) -> dict:
                     'keeps the stored key.'
                 ),
                 'additionalProperties': {'type': ['string', 'null']},
+            },
+            'backend': {
+                'type': ['string', 'null'],
+                'enum': ['claude', 'codex', None],
+                'description': (
+                    'Agent runtime backend: "codex" (OpenAI Responses API '
+                    'via codex app-server) or "claude" (Anthropic-compatible '
+                    'Claude Code CLI, default).'
+                ),
+            },
+            'protocol': {
+                'type': ['string', 'null'],
+                'enum': ['anthropic_messages', 'openai_responses', None],
+                'description': (
+                    'Protocol for the chosen backend (auto-inferred when '
+                    'omitted): "openai_responses" for codex, '
+                    '"anthropic_messages" for claude.'
+                ),
             },
             'description': {
                 'type': ['string', 'null'],
@@ -382,6 +410,10 @@ async def manage_profile(ctx: McpContext, args: dict) -> dict:
             'description': args.get('description') or '',
             'load_global_mcp': bool(args.get('load_global_mcp')),
         }
+        if args.get('backend') is not None:
+            body['backend'] = args['backend']
+        if args.get('protocol') is not None:
+            body['protocol'] = args['protocol']
         profile = await call_route(
             profiles_route.create_profile, body, _user=ctx.user
         )
@@ -456,13 +488,18 @@ async def manage_profile(ctx: McpContext, args: dict) -> dict:
         stored = (
             await _stored_profile_env(ctx, profile_id) if profile_id else {}
         )
+        validate_body = {
+            'env': restore_masked(
+                args.get('env') or {}, stored, env_scope=True
+            ),
+        }
+        if args.get('backend') is not None:
+            validate_body['backend'] = args['backend']
+        if args.get('protocol') is not None:
+            validate_body['protocol'] = args['protocol']
         result = await call_route(
             profiles_route.validate_profile,
-            {
-                'env': restore_masked(
-                    args.get('env') or {}, stored, env_scope=True
-                )
-            },
+            validate_body,
             _user=ctx.user,
         )
         return redact(result)

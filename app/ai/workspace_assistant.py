@@ -30,9 +30,10 @@ from app.ai.claude_isolation import (
     setting_sources_flags,
     uses_user_settings,
 )
+from app.ai.codex_workspace_assistant import CodexWorkspaceAgentSession
 from app.ai.compaction import build_history_prompt, dump_history_file
 from app.ai.launch_artifacts import build_launch_artifacts
-from app.ai.profiles import DEFAULT_PROFILE_ID, ProfileManager
+from app.ai.profiles import BACKEND_CODEX, DEFAULT_PROFILE_ID, ProfileManager
 from app.auth import create_token
 from app.config import AI_BOT_USER_ID, BACKEND_PORT, BASE_DIR
 from app.env_options import Options
@@ -463,7 +464,9 @@ class WorkspaceAssistantManager:
     MAX_CONCURRENT = 2
 
     def __init__(self):
-        self._sessions: dict[str, WorkspaceAgentSession] = {}
+        self._sessions: dict[
+            str, WorkspaceAgentSession | CodexWorkspaceAgentSession
+        ] = {}
         self._semaphore = asyncio.Semaphore(self.MAX_CONCURRENT)
         self._message_history: dict[str, list[dict]] = {}
         # The last result text each user's assistant produced, kept by
@@ -530,7 +533,15 @@ class WorkspaceAssistantManager:
             def _keep_reply(text: str, _key=key) -> None:
                 self._last_replies[_key] = text
 
-            session = WorkspaceAgentSession(
+            backend = await asyncio.to_thread(
+                ProfileManager.get_backend_for_profile, profile_id
+            )
+            session_cls = (
+                CodexWorkspaceAgentSession
+                if backend == BACKEND_CODEX
+                else WorkspaceAgentSession
+            )
+            session = session_cls(
                 session_key=key,
                 prompt=message,
                 system_prompt_extra=system_prompt,

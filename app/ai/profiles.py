@@ -16,6 +16,11 @@ PROFILES_PATH = VIBE_SELLER_DIR / 'profiles.json'
 
 DEFAULT_PROFILE_ID = 'default'
 
+BACKEND_CLAUDE = 'claude'
+BACKEND_CODEX = 'codex'
+PROTOCOL_ANTHROPIC = 'anthropic_messages'
+PROTOCOL_OPENAI_RESPONSES = 'openai_responses'
+
 # Per-request API timeout (ms) every agent CLI is spawned with. Every
 # provider preset in provider_presets.py ships this value; a custom
 # profile (or a bare server env) without it would leave the CLI on its
@@ -152,6 +157,8 @@ DEFAULT_PROFILES = {
         DEFAULT_PROFILE_ID: {
             'name': 'Claude',
             'description': 'System default configuration',
+            'backend': BACKEND_CLAUDE,
+            'protocol': PROTOCOL_ANTHROPIC,
             'env': {},
             'load_global_mcp': False,
         }
@@ -223,18 +230,31 @@ class ProfileManager:
         env: dict,
         description: str = '',
         load_global_mcp: bool = False,
+        backend: str = BACKEND_CLAUDE,
+        protocol: str | None = None,
     ) -> dict:
         """Create a new profile and return it with its id.
 
-        A non-Claude model must carry its context window
+        A non-Claude Anthropic model must carry its context window
         (``context_window.prepare_env``): refused here, the one place
-        every create path (REST, MCP) goes through.
+        every create path (REST, MCP) goes through. OpenAI Responses
+        (``codex``) profiles manage context natively and skip the
+        Claude Code window env check.
         """
+        normalized_backend = normalize_backend(backend)
+        normalized_protocol = normalize_protocol(normalized_backend, protocol)
+        prepared_env = (
+            dict(env)
+            if normalized_backend == BACKEND_CODEX
+            else prepare_env(dict(env))
+        )
         profiles = ProfileManager.load()
         profile_data = {
             'name': name,
             'description': description,
-            'env': prepare_env(dict(env)),
+            'backend': normalized_backend,
+            'protocol': normalized_protocol,
+            'env': prepared_env,
             'load_global_mcp': load_global_mcp,
         }
         profiles['profiles'][profile_id] = profile_data
@@ -247,8 +267,29 @@ class ProfileManager:
         profiles = ProfileManager.load()
         if profile_id not in profiles['profiles']:
             raise ValueError(f'Profile {profile_id} not found')
-        merged = {**profiles['profiles'][profile_id], **updates}
-        merged['env'] = prepare_env(dict(merged.get('env') or {}))
+        existing = profiles['profiles'][profile_id]
+        merged = {**existing, **updates}
+        normalized_backend = normalize_backend(merged.get('backend'))
+        merged['backend'] = normalized_backend
+        protocol_val = (
+            updates.get('protocol')
+            if 'protocol' in updates
+            else (
+                existing.get('protocol')
+                if normalized_backend
+                == normalize_backend(existing.get('backend'))
+                else None
+            )
+        )
+        merged['protocol'] = normalize_protocol(
+            normalized_backend, protocol_val
+        )
+        raw_env = dict(merged.get('env') or {})
+        merged['env'] = (
+            raw_env
+            if normalized_backend == BACKEND_CODEX
+            else prepare_env(raw_env)
+        )
         profiles['profiles'][profile_id] = merged
         ProfileManager.save(profiles)
         return {
@@ -293,6 +334,20 @@ class ProfileManager:
         return profile.get('load_global_mcp', False)
 
     @staticmethod
+    def get_backend_for_profile(profile_id: str) -> str:
+        """Return the runtime backend, preserving legacy profiles."""
+        profile = ProfileManager.get_profile(profile_id)
+        return normalize_backend((profile or {}).get('backend'))
+
+    @staticmethod
+    def get_protocol_for_profile(profile_id: str) -> str:
+        """Return the protocol required by the profile's backend."""
+        profile = ProfileManager.get_profile(profile_id) or {}
+        return normalize_protocol(
+            profile.get('backend'), profile.get('protocol')
+        )
+
+    @staticmethod
     def get_provider_presets() -> dict:
         """Return provider presets for the UI, each augmented with its
         ``models`` dropdown options.
@@ -308,17 +363,43 @@ class ProfileManager:
         }
 
 
+def normalize_backend(value: str | None) -> str:
+    """Validate a profile backend while keeping old profiles valid."""
+    backend = (value or BACKEND_CLAUDE).strip().lower()
+    if backend not in {BACKEND_CLAUDE, BACKEND_CODEX}:
+        raise ValueError(f'Unsupported AI backend: {backend}')
+    return backend
+
+
+def normalize_protocol(backend: str | None, value: str | None) -> str:
+    """Return the only protocol supported by the selected backend."""
+    normalized_backend = normalize_backend(backend)
+    expected = (
+        PROTOCOL_OPENAI_RESPONSES
+        if normalized_backend == BACKEND_CODEX
+        else PROTOCOL_ANTHROPIC
+    )
+    protocol = (value or expected).strip().lower()
+    if protocol != expected:
+        raise ValueError(
+            f'Backend {normalized_backend} requires protocol {expected}'
+        )
+    return protocol
+
+
 def profile_kind(profile: dict | None) -> str:
     """Return a privacy-safe enum identifying which provider a profile uses.
 
     Matches the profile's ANTHROPIC_BASE_URL against the current
     provider-preset catalog to get the preset id (kimi, minimax, glm,
     glm_intl, deepseek, qwen, qwen_intl, qwen_coding, qwen_token,
-    mimo, mimo_token, ...) or default/custom.
+    mimo, mimo_token, ...) or default/custom/openai_responses.
     Used by telemetry; never sends the env itself.
     """
     if not profile:
         return 'default'
+    if normalize_backend(profile.get('backend')) == BACKEND_CODEX:
+        return PROTOCOL_OPENAI_RESPONSES
     return preset_id_for_env(profile.get('env') or {})
 
 
@@ -365,17 +446,26 @@ def profile_host(profile: dict | None) -> str:
     with no base URL reports ``api.anthropic.com``.
     """
     env = (profile or {}).get('env') or {}
-    raw = (env.get('ANTHROPIC_BASE_URL') or '').strip()
+    is_codex = (
+        isinstance(profile, dict)
+        and (profile.get('backend') or '').strip().lower() == BACKEND_CODEX
+    )
+    default_host = 'api.openai.com' if is_codex else DEFAULT_PROFILE_HOST
+    raw = (
+        (env.get('OPENAI_BASE_URL') or '').strip()
+        if is_codex
+        else (env.get('ANTHROPIC_BASE_URL') or '').strip()
+    )
     if not raw:
-        return DEFAULT_PROFILE_HOST
+        return default_host
     if '://' not in raw:
         raw = '//' + raw
     try:
         host = (urlsplit(raw).hostname or '').strip().lower()
     except ValueError:
-        return DEFAULT_PROFILE_HOST
+        return default_host
     if not host:
-        return DEFAULT_PROFILE_HOST
+        return default_host
     if host == 'localhost':
         return 'local'
     try:

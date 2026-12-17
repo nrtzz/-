@@ -39,7 +39,7 @@ from app.ai.profile_validation import (
     has_anthropic_key_shape,
     verify_key_via_models,
 )
-from app.ai.profiles import DEFAULT_PROFILE_ID, ProfileManager
+from app.ai.profiles import BACKEND_CODEX, DEFAULT_PROFILE_ID, ProfileManager
 from app.env_options import Options
 from app.utils.timezone import get_server_timezone
 from app.workspace.manager import VIBE_SELLER_DIR
@@ -167,6 +167,12 @@ def _counts_as_other_ai(profile: dict) -> bool:
     prompt vanished, the first task failed ``auth_failed``).
     """
     env = profile.get('env') or {}
+    if (profile.get('backend') or '').strip().lower() == BACKEND_CODEX:
+        return bool(
+            (env.get('OPENAI_BASE_URL') or '').strip()
+            and (env.get('OPENAI_API_KEY') or '').strip()
+            and (env.get('OPENAI_MODEL') or '').strip()
+        )
     if (env.get('ANTHROPIC_BASE_URL') or '').strip():
         return True
     if effective_base_url(env) != NATIVE_CLAUDE_BASE_URL:

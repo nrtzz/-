@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import {
   buildSnippets,
   isLoopbackAddress,
+  type CindyFormValues,
   type CodexFormValues,
 } from '../../lib/apiTokenSnippets'
 import { copyText } from '../../lib/clipboard'
@@ -107,6 +108,62 @@ function CodexFormRow({
           {copied ? t('apiTokens.copied') : t('apiTokens.copy')}
         </button>
       </div>
+    </div>
+  )
+}
+
+function CindyFormBlock({
+  values,
+  copied,
+  onCopy,
+}: {
+  values: CindyFormValues
+  copied: string | null
+  onCopy: (id: string, text: string) => void
+}) {
+  const { t } = useTranslation()
+  const rows = [
+    {
+      id: 'cindy-form-name',
+      label: t('apiTokens.cindyFormName'),
+      value: values.name,
+    },
+    {
+      id: 'cindy-form-transport',
+      label: t('apiTokens.cindyFormTransport'),
+      value: values.transport,
+    },
+    {
+      id: 'cindy-form-url',
+      label: t('apiTokens.cindyFormUrl'),
+      value: values.url,
+    },
+    {
+      id: 'cindy-form-token',
+      label: t('apiTokens.cindyFormToken'),
+      value: values.token,
+    },
+  ]
+  return (
+    <div className="mt-3">
+      <p className="text-xs text-gray-500">{t('apiTokens.cindyFormHint')}</p>
+      <div
+        data-testid="api-token-cindy-form"
+        className="mt-1.5 rounded border border-gray-200 px-2.5 py-0.5"
+      >
+        {rows.map(row => (
+          <CodexFormRow
+            key={row.id}
+            {...row}
+            copied={copied === row.id}
+            onCopy={onCopy}
+          />
+        ))}
+      </div>
+      <CardNote
+        testid="api-token-cindy-note"
+        text={t('apiTokens.cindyTokenNote')}
+      />
     </div>
   )
 }
@@ -408,6 +465,24 @@ export function ApiTokenCreatedModal({ token, onClose }: Props) {
           text={snippets.raw}
           copied={copied === 'raw'}
           onCopy={copy}
+        />
+
+        <ToolCard
+          tool="cindy"
+          title={t('apiTokens.cindy')}
+          tabs={[
+            {
+              id: 'app',
+              label: t('apiTokens.tabApp'),
+              body: (
+                <CindyFormBlock
+                  values={snippets.cindyForm}
+                  copied={copied}
+                  onCopy={copy}
+                />
+              ),
+            },
+          ]}
         />
 
         <ToolCard

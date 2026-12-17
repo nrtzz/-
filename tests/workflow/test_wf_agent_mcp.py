@@ -198,7 +198,7 @@ class TestHandshake:
         # The server answers with the revision the client asked for
         # when it speaks it.
         assert result['protocolVersion'] == '2025-06-18'
-        assert result['capabilities']['tools'] == {'listChanged': False}
+        assert result['capabilities']['tools'] == {'listChanged': True}
         assert result['serverInfo']['name'] == 'vibe-seller'
 
     async def test_initialize_negotiates_unknown_version(
@@ -292,7 +292,8 @@ class TestHandshake:
         """
         r = await admin_client.get(MCP_PATH)
         assert r.status_code == 405
-        assert r.headers.get('allow') == 'POST'
+        allow = r.headers.get('allow') or ''
+        assert 'POST' in allow and 'DELETE' in allow
 
 
 class TestAuth:

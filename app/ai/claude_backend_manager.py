@@ -12,9 +12,10 @@ from app.ai.base import AIAgentBackend
 from app.ai.claude_backend import AgentSession
 from app.ai.claude_backend_liveness import _LivenessMixin
 from app.ai.claude_backend_utils import get_next_seq
+from app.ai.codex_backend import CodexAgentSession
 from app.ai.concurrency import ResizableLimiter
 from app.ai.plan_park import wait_out_plan_park
-from app.ai.profiles import DEFAULT_PROFILE_ID
+from app.ai.profiles import BACKEND_CODEX, DEFAULT_PROFILE_ID, ProfileManager
 from app.ai.stop_gates import ad_scope, recorded_skills
 from app.ai.unseen_images import NOTICE_ROLE
 from app.database import async_session
@@ -92,7 +93,7 @@ class ClaudeCodeBackend(_LivenessMixin, AIAgentBackend):
     MAX_CONCURRENT = Options.MAX_AGENT_CONCURRENCY.get_int()
 
     def __init__(self):
-        self._sessions: dict[str, AgentSession] = {}
+        self._sessions: dict[str, AgentSession | CodexAgentSession] = {}
         # The one agent-slot limiter for the process. Resized in place
         # (``set_max_concurrent``), never replaced: a replacement would
         # strand every run already waiting on the old object.
@@ -335,7 +336,11 @@ class ClaudeCodeBackend(_LivenessMixin, AIAgentBackend):
                 self._slots.release()
                 return False
 
-            session = AgentSession(
+            backend = await asyncio.to_thread(
+                ProfileManager.get_backend_for_profile, profile_id
+            )
+            cls = CodexAgentSession if backend == BACKEND_CODEX else AgentSession
+            session = cls(
                 task_id,
                 prompt,
                 store_slug=store_slug,
@@ -506,7 +511,12 @@ class ClaudeCodeBackend(_LivenessMixin, AIAgentBackend):
 
         await self._slots.acquire()
         try:
-            new_session = AgentSession(
+            cls = (
+                CodexAgentSession
+                if isinstance(prior, CodexAgentSession)
+                else AgentSession
+            )
+            new_session = cls(
                 task_id,
                 prior.prompt,
                 store_slug=prior.store_slug,
@@ -576,7 +586,9 @@ class ClaudeCodeBackend(_LivenessMixin, AIAgentBackend):
         asyncio.create_task(_release_retry_on_done())
         return True
 
-    def get_session(self, task_id: str) -> AgentSession | None:
+    def get_session(
+        self, task_id: str
+    ) -> AgentSession | CodexAgentSession | None:
         """Return the active session for a task, if any."""
         return self._sessions.get(task_id)
 

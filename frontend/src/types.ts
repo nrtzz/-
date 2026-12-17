@@ -296,10 +296,14 @@ export interface BrowserVendor {
   i18n_prefix: string;
   docs: Record<string, VendorDocsLink>;
 }
+export type ProfileBackend = 'claude' | 'codex'
+export type ProfileProtocol = 'anthropic_messages' | 'openai_responses'
 export interface Profile {
   id: string
   name: string
   description: string
+  backend?: ProfileBackend
+  protocol?: ProfileProtocol
   env: Record<string, string>
   load_global_mcp?: boolean
   // A non-Claude profile with no context window the upgrade could fill

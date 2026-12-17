@@ -218,7 +218,7 @@ class TestMcpEndpoint:
         )
         assert result['serverInfo']['name'] == 'vibe-seller'
         assert result['protocolVersion']
-        assert result['capabilities']['tools'] == {'listChanged': False}
+        assert result['capabilities']['tools'] == {'listChanged': True}
 
         # The instructions are rendered from the server's lifecycle
         # table: they must name the statuses and the wait_task reasons,

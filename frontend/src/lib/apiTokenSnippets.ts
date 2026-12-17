@@ -93,9 +93,21 @@ export interface CodexFormValues {
   headerValue: string
 }
 
+/** The four fields of Cindy desktop's 「External MCP」 form, in the
+ *  order the dialog asks for them. Cindy prepends ``Bearer `` to the
+ *  token field automatically, so ``token`` is the raw ``vst_…`` key. */
+export interface CindyFormValues {
+  name: string
+  transport: 'HTTP'
+  url: string
+  token: string
+}
+
 export interface TokenSnippets {
   /** The raw token — send as `Authorization: Bearer <token>`. */
   raw: string
+  /** Values for Cindy's Settings › Tools › External MCP form. */
+  cindyForm: CindyFormValues
   /** A `claude mcp add …` command. */
   claudeCode: string
   /** Values for the Codex desktop 「Add MCP server」 form. */
@@ -127,6 +139,12 @@ export const buildSnippets = (
   const url = `${root}/api/mcp`
   return {
     raw: token,
+    cindyForm: {
+      name: 'vibe-seller',
+      transport: 'HTTP',
+      url,
+      token,
+    },
     claudeCode: `claude mcp add --scope user --transport http vibe-seller ${url} --header "Authorization: Bearer ${token}"`,
     codexForm: {
       name: 'vibe-seller',

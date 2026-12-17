@@ -49,6 +49,7 @@ export function ProfileModalModel({
   dynamicFailed,
   dynamicLoading,
   maxContextValue,
+  placeholder,
 }: {
   currentModel: string
   onType: (value: string) => void
@@ -60,6 +61,7 @@ export function ProfileModalModel({
   dynamicFailed: boolean
   dynamicLoading: boolean
   maxContextValue: string
+  placeholder?: string
 }) {
   const { t } = useTranslation()
   // The current model's live-catalog entry — matched by id, so it
@@ -201,7 +203,7 @@ export function ProfileModalModel({
         value={currentModel}
         onChange={(e) => onType(e.target.value)}
         className="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-        placeholder={t('profiles.modelPlaceholder')}
+        placeholder={placeholder ?? t('profiles.modelPlaceholder')}
       />
     </div>
   )

@@ -237,6 +237,7 @@ def upgrade_profiles_file(path: Path) -> list[str]:
         pid
         for pid, profile in (data.get('profiles') or {}).items()
         if isinstance(profile, dict)
+        and (profile.get('backend') or 'claude').strip().lower() != 'codex'
         and isinstance(profile.get('env'), dict)
         and upgrade_env(profile['env'])
     ]

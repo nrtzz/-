@@ -1,8 +1,10 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../api'
+import type { Profile, ProfileBackend, ProfileProtocol } from '../types'
 import { ApiKeyEyeButton } from './ApiKeyEyeButton'
 import { ProfileModalAdvanced } from './ProfileModalAdvanced'
+import { ProfileModalBackendSwitch } from './ProfileModalBackendSwitch'
 import { ProfileModalLinks } from './ProfileModalLinks'
 import { ProfileModalMcpAdvanced } from './ProfileModalMcpAdvanced'
 import { ProfileModalModel } from './ProfileModalModel'
@@ -18,14 +20,6 @@ import {
 import { baseLang, localizePresets } from './presetI18n'
 import { SecretReveal } from './SecretReveal'
 import { validationFailureMessage } from '../lib/validationSentence'
-
-interface Profile {
-  id: string
-  name: string
-  description: string
-  env: Record<string, string>
-  load_global_mcp?: boolean
-}
 
 interface ModelOption {
   id: string
@@ -79,10 +73,13 @@ interface ProfileModalProps {
 // The three fields worth promoting to the top of the form. Everything
 // else (timeouts, per-tier model overrides, CLAUDE_CODE_* flags) is
 // preset-filled noise the user rarely touches, so it lives collapsed.
-const BASE_URL_KEY = 'ANTHROPIC_BASE_URL'
-const MODEL_KEY = 'ANTHROPIC_MODEL'
+const ANTHROPIC_BASE_URL_KEY = 'ANTHROPIC_BASE_URL'
+const ANTHROPIC_MODEL_KEY = 'ANTHROPIC_MODEL'
 // Claude Code accepts either token env var; presets seed AUTH_TOKEN.
-const API_KEY_CANDIDATES = ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY']
+const ANTHROPIC_API_KEY_CANDIDATES = ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY']
+const OPENAI_BASE_URL_KEY = 'OPENAI_BASE_URL'
+const OPENAI_MODEL_KEY = 'OPENAI_MODEL'
+const OPENAI_API_KEY_KEY = 'OPENAI_API_KEY'
 // For a from-scratch (Custom) profile the Advanced section is otherwise
 // empty; we seed it with the keys presets commonly set so the user only
 // fills values. Blank rows are dropped on save, so leaving any untouched
@@ -138,6 +135,15 @@ function ProfileForm({
   const { t, i18n } = useTranslation()
 
   const [name, setName] = useState(editingProfile?.name ?? '')
+  const [backend, setBackend] = useState<ProfileBackend>(
+    editingProfile?.backend ?? 'claude',
+  )
+  const isCodex = backend === 'codex'
+  const protocol: ProfileProtocol = isCodex
+    ? 'openai_responses'
+    : 'anthropic_messages'
+  const baseUrlKey = isCodex ? OPENAI_BASE_URL_KEY : ANTHROPIC_BASE_URL_KEY
+  const modelKey = isCodex ? OPENAI_MODEL_KEY : ANTHROPIC_MODEL_KEY
   // Track manual name edits so auto-naming ("Kimi - K3") never
   // clobbers a name the user typed; editing an existing profile starts
   // "edited" so we never rename it out from under them.
@@ -145,7 +151,9 @@ function ProfileForm({
   // A stored profile the upgrade could not fill opens with an empty
   // window row in view, so the field the list warned about is there.
   const editingWindowMissing =
-    !!editingProfile && windowMissing(editingProfile.env)
+    !!editingProfile &&
+    editingProfile.backend !== 'codex' &&
+    windowMissing(editingProfile.env)
   const [envVars, setEnvVars] = useState<EnvRow[]>(() => {
     if (!editingProfile) return []
     const rows = Object.entries(editingProfile.env).map(([k, v]) => ({
@@ -199,11 +207,14 @@ function ProfileForm({
   // Which env var holds the API key for this profile: prefer an
   // existing AUTH_TOKEN/API_KEY row, else default to AUTH_TOKEN.
   const apiKeyName = useMemo(() => {
-    for (const candidate of API_KEY_CANDIDATES) {
+    const candidates = isCodex
+      ? [OPENAI_API_KEY_KEY]
+      : ANTHROPIC_API_KEY_CANDIDATES
+    for (const candidate of candidates) {
       if (envVars.some((e) => e.key === candidate)) return candidate
     }
-    return API_KEY_CANDIDATES[0]
-  }, [envVars])
+    return candidates[0]
+  }, [envVars, isCodex])
 
   const getEnvValue = (key: string) =>
     envVars.find((e) => e.key === key)?.value ?? ''
@@ -222,7 +233,7 @@ function ProfileForm({
 
   // Advanced rows = everything not surfaced as a primary field. Carry
   // the original index so edits/removes hit the right envVars entry.
-  const primaryKeys = new Set([BASE_URL_KEY, MODEL_KEY, apiKeyName])
+  const primaryKeys = new Set([baseUrlKey, modelKey, apiKeyName])
   const advancedRows = envVars
     .map((row, idx) => ({ row, idx }))
     .filter(({ row }) => !primaryKeys.has(row.key))
@@ -232,15 +243,15 @@ function ProfileForm({
   // profiles. A custom base URL matches nothing → free-text model only.
   const matchedPreset = useMemo(() => {
     const base = (
-      envVars.find((e) => e.key === BASE_URL_KEY)?.value ?? ''
+      envVars.find((e) => e.key === baseUrlKey)?.value ?? ''
     ).trim()
-    if (!base) return undefined
+    if (!base || isCodex) return undefined
     return Object.values(presets).find(
       (p) => (p.env?.ANTHROPIC_BASE_URL ?? '') === base
     )
-  }, [presets, envVars])
+  }, [presets, envVars, baseUrlKey, isCodex])
   const modelOptions = matchedPreset?.models ?? []
-  const currentModel = getEnvValue(MODEL_KEY)
+  const currentModel = getEnvValue(modelKey)
 
   // A preset with a `model_source` serves its model list live, and its
   // Model field is ONE combobox (the field itself filters the live
@@ -297,7 +308,7 @@ function ProfileForm({
     // preset's per-language pick when it has one, else its seeded
     // alias. Fixed presets seed their default directly, as ever.
     if (preset.model_source) {
-      const modelRow = vars.find((v) => v.key === MODEL_KEY)
+      const modelRow = vars.find((v) => v.key === ANTHROPIC_MODEL_KEY)
       if (modelRow) modelRow.value = ''
       setPendingModel(
         preset.default_models_by_language?.[baseLang(i18n.language)] ??
@@ -320,6 +331,39 @@ function ProfileForm({
   // ProfileModalPresets (extracted to keep this file under the
   // 800-line limit).
 
+  const selectBackend = (next: ProfileBackend) => {
+    if (next === backend) return
+    setBackend(next)
+    setSelectedPreset('')
+    setSelectedGroup('')
+    setPendingModel(null)
+    setError('')
+    if (next === 'codex') {
+      setLoadGlobalMcp(false)
+      setShowAdvanced(false)
+      setEnvVars((prev) => {
+        const map = new Map(prev.map((row) => [row.key, row.value]))
+        return [
+          { key: OPENAI_API_KEY_KEY, value: map.get(OPENAI_API_KEY_KEY) ?? '' },
+          {
+            key: OPENAI_BASE_URL_KEY,
+            value: map.get(OPENAI_BASE_URL_KEY) ?? '',
+          },
+          { key: OPENAI_MODEL_KEY, value: map.get(OPENAI_MODEL_KEY) ?? '' },
+        ]
+      })
+    } else {
+      setEnvVars((prev) =>
+        prev.filter(
+          (row) =>
+            row.key !== OPENAI_API_KEY_KEY &&
+            row.key !== OPENAI_BASE_URL_KEY &&
+            row.key !== OPENAI_MODEL_KEY,
+        ),
+      )
+    }
+  }
+
   const selectCustom = () => {
     setSelectedPreset('custom')
     setSelectedGroup('')
@@ -333,8 +377,8 @@ function ProfileForm({
     // user just fills values; blanks are dropped on save. Reveal it.
     setEnvVars([
       { key: 'ANTHROPIC_AUTH_TOKEN', value: '' },
-      { key: BASE_URL_KEY, value: '' },
-      { key: MODEL_KEY, value: '' },
+      { key: ANTHROPIC_BASE_URL_KEY, value: '' },
+      { key: ANTHROPIC_MODEL_KEY, value: '' },
       ...CUSTOM_ENV_TEMPLATE.map((key) => ({ key, value: '' })),
     ])
     setShowAdvanced(true)
@@ -372,16 +416,16 @@ function ProfileForm({
   }
 
   const apiKeyMissing = !getEnvValue(apiKeyName).trim()
-  const windowRowMissing = windowMissing(buildEnv())
+  const windowRowMissing = !isCodex && windowMissing(buildEnv())
   // A live-catalog preset whose default hasn't resolved yet (the list
   // is still loading and the user hasn't typed): the save would be
   // refused by the server's missing-model check anyway, so keep the
   // button closed and point at the loading state instead.
   const modelPending =
-    !!modelSource && dynamicLoading && !getEnvValue(MODEL_KEY).trim()
+    !!modelSource && dynamicLoading && !getEnvValue(modelKey).trim()
   // A preset base URL can ship a {Placeholder} (e.g. Alibaba's
   // {WorkspaceId}); it must be replaced before the profile is usable.
-  const basePlaceholder = getEnvValue(BASE_URL_KEY).match(/\{[^}]+\}/)?.[0] ?? ''
+  const basePlaceholder = getEnvValue(baseUrlKey).match(/\{[^}]+\}/)?.[0] ?? ''
   const baseHasPlaceholder = !!basePlaceholder
   const canSubmit =
     !!name.trim() &&
@@ -426,9 +470,9 @@ function ProfileForm({
 
     const env = buildEnv()
 
-    // A non-Claude model needs its context window (the server refuses
-    // the same): reveal the row in Advanced, add it if absent.
-    if (windowMissing(env)) {
+    // A non-Claude Anthropic model needs its context window (the server
+    // refuses the same): reveal the row in Advanced, add it if absent.
+    if (!isCodex && windowMissing(env)) {
       if (!envVars.some((e) => e.key === WINDOW_KEY)) {
         setEnvValue(WINDOW_KEY, '')
       }
@@ -447,6 +491,7 @@ function ProfileForm({
     try {
       const res = await api.post('/api/profiles/validate', {
         env,
+        ...(isCodex ? { backend, protocol } : {}),
         ...(editingProfile ? { profile_id: editingProfile.id } : {}),
       })
       if (!res.ok) {
@@ -486,8 +531,11 @@ function ProfileForm({
               .replace(/^-+|-+$/g, ''),
           name: name.trim(),
           description: '',
+          ...(isCodex || editingProfile?.backend
+            ? { backend, protocol }
+            : {}),
           env,
-          load_global_mcp: loadGlobalMcp,
+          load_global_mcp: isCodex ? false : loadGlobalMcp,
         },
         { setAsDefault: editingProfile ? false : setAsDefault }
       )
@@ -523,9 +571,13 @@ function ProfileForm({
         )}
 
         <div className="space-y-4">
-          {/* Provider preset selector — only when creating. Grouped
-              providers (Alibaba Cloud, GLM) show a variant sub-row. */}
-          {!editingProfile && Object.keys(presets).length > 0 && (
+          <ProfileModalBackendSwitch
+            backend={backend}
+            onSelect={selectBackend}
+          />
+
+          {/* Provider preset selector — only when creating Anthropic profiles. */}
+          {!editingProfile && !isCodex && Object.keys(presets).length > 0 && (
             <ProfileModalPresets
               presets={presets}
               selectedPreset={selectedPreset}
@@ -549,7 +601,11 @@ function ProfileForm({
                 setNameEdited(true)
               }}
               className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-              placeholder={t('profiles.namePlaceholder')}
+              placeholder={
+                isCodex
+                  ? t('profiles.openaiNamePlaceholder')
+                  : t('profiles.namePlaceholder')
+              }
             />
           </div>
 
@@ -606,7 +662,11 @@ function ProfileForm({
           <ProfileModalModel
             currentModel={currentModel}
             onType={(v) => {
-              syncModel(v, undefined, dynamicModels)
+              if (isCodex) {
+                setEnvValue(modelKey, v)
+              } else {
+                syncModel(v, undefined, dynamicModels)
+              }
               applyAutoName(v)
             }}
             onPickChip={chooseModel}
@@ -617,23 +677,30 @@ function ProfileForm({
             dynamicFailed={dynamicFailed}
             dynamicLoading={dynamicLoading}
             maxContextValue={getEnvValue(MAX_CONTEXT_KEY)}
+            placeholder={
+              isCodex ? t('profiles.openaiModelPlaceholder') : undefined
+            }
           />
 
           {/* Base URL — turns red with a hint while an unfilled
               {placeholder} (e.g. {WorkspaceId}) is still in it. */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              {BASE_URL_KEY}
+              {baseUrlKey}
               {baseHasPlaceholder && <span className="text-red-500"> *</span>}
             </label>
             <input
               type="text"
-              value={getEnvValue(BASE_URL_KEY)}
-              onChange={(e) => setEnvValue(BASE_URL_KEY, e.target.value)}
+              value={getEnvValue(baseUrlKey)}
+              onChange={(e) => setEnvValue(baseUrlKey, e.target.value)}
               className={`w-full px-3 py-2 border rounded-lg text-sm font-mono focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 ${
                 baseHasPlaceholder ? 'border-red-400 bg-red-50' : ''
               }`}
-              placeholder="https://api.example.com/anthropic"
+              placeholder={
+                isCodex
+                  ? 'https://api.openai.com/v1'
+                  : 'https://api.example.com/anthropic'
+              }
             />
             {baseHasPlaceholder && (
               <p className="mt-1 text-xs text-red-600">
@@ -683,12 +750,14 @@ function ProfileForm({
           {/* Advanced settings (schedule-style collapsible) — holds the
               rarely-touched choices; currently the global MCP toggle,
               off by default and hidden until expanded. */}
-          <ProfileModalMcpAdvanced
-            open={showMcpAdvanced}
-            onToggle={() => setShowMcpAdvanced((v) => !v)}
-            loadGlobalMcp={loadGlobalMcp}
-            onLoadGlobalMcpChange={setLoadGlobalMcp}
-          />
+          {!isCodex && (
+            <ProfileModalMcpAdvanced
+              open={showMcpAdvanced}
+              onToggle={() => setShowMcpAdvanced((v) => !v)}
+              loadGlobalMcp={loadGlobalMcp}
+              onLoadGlobalMcpChange={setLoadGlobalMcp}
+            />
+          )}
 
           {/* Actions */}
           <div className="flex justify-end gap-3 pt-4 border-t">

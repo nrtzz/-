@@ -157,8 +157,11 @@ def auth_headers(env: Mapping[str, str]) -> dict[str, str]:
     headers: dict[str, str] = {}
     token = (env.get('ANTHROPIC_AUTH_TOKEN') or '').strip()
     api_key = (env.get('ANTHROPIC_API_KEY') or '').strip()
+    openai_key = (env.get('OPENAI_API_KEY') or '').strip()
     if token:
         headers['Authorization'] = f'Bearer {token}'
+    elif not api_key and openai_key:
+        headers['Authorization'] = f'Bearer {openai_key}'
     if api_key:
         headers['x-api-key'] = api_key
     return headers

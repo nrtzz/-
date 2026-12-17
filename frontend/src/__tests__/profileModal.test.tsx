@@ -780,4 +780,48 @@ describe('ProfileModal', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('creates an OpenAI Responses (codex) profile without requiring a Claude context window', async () => {
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true })
+    const { onSave } = renderModal()
+
+    fireEvent.click(screen.getByTestId('profile-backend-codex'))
+    fireEvent.change(screen.getByPlaceholderText('e.g., OpenAI Relay'), {
+      target: { value: 'Company OpenAI' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Paste your provider API key'), {
+      target: { value: 'sk-relay-123' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('e.g., gpt-5.5'), {
+      target: { value: 'gpt-5.5' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('https://api.openai.com/v1'), {
+      target: { value: 'https://relay.example.com/api' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/api/profiles/validate', {
+        backend: 'codex',
+        protocol: 'openai_responses',
+        env: {
+          OPENAI_API_KEY: 'sk-relay-123',
+          OPENAI_BASE_URL: 'https://relay.example.com/api',
+          OPENAI_MODEL: 'gpt-5.5',
+        },
+      }),
+    )
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      name: 'Company OpenAI',
+      backend: 'codex',
+      protocol: 'openai_responses',
+      load_global_mcp: false,
+      env: {
+        OPENAI_API_KEY: 'sk-relay-123',
+        OPENAI_BASE_URL: 'https://relay.example.com/api',
+        OPENAI_MODEL: 'gpt-5.5',
+      },
+    })
+  })
 })

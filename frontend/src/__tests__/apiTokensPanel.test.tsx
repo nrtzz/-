@@ -63,6 +63,7 @@ const renderModal = () =>
 /** Each card's tabs, in display order — the selected default is the
  *  first one. Tools without a GUI route never grow an empty tab. */
 const TOOL_TABS: Record<string, string[]> = {
+  cindy: ['app'],
   'claude-code': ['cli'],
   codex: ['app', 'cli'],
   workbuddy: ['app'],
@@ -640,5 +641,11 @@ describe('ApiTokenCreatedModal — every copy button copies its full snippet', (
       expect(writeText).toHaveBeenCalledWith('Bearer vst_secret'),
     )
     expect(writeText.mock.calls[0][0]).toMatch(/^Bearer vst_/)
+  })
+
+  it('copies the bare vst_ token for Cindy (Cindy prepends Bearer itself)', async () => {
+    renderModal()
+    fireEvent.click(screen.getByTestId('api-token-copy-cindy-form-token'))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('vst_secret'))
   })
 })

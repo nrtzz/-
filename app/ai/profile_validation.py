@@ -40,6 +40,13 @@ import re
 import httpx
 
 from app.ai.model_path import auth_headers, decide_model_path_async
+from app.ai.profiles import (
+    BACKEND_CLAUDE,
+    BACKEND_CODEX,
+    PROTOCOL_OPENAI_RESPONSES,
+    normalize_backend,
+    normalize_protocol,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +88,11 @@ _ANTHROPIC_VERSION = '2023-06-01'
 # 400 on too-small a budget, small enough to stay a trivial probe.
 _PROBE_MAX_TOKENS = 64
 _TIMEOUT_SECONDS = 20.0
+
+OPENAI_BASE_URL_KEY = 'OPENAI_BASE_URL'
+OPENAI_MODEL_KEY = 'OPENAI_MODEL'
+OPENAI_API_KEY_KEY = 'OPENAI_API_KEY'
+_OPENAI_PROBE_TOOL = 'vibe_profile_probe'
 
 
 # A key with no base URL checked against plain Claude: its rejection
@@ -138,19 +150,24 @@ class ProfileValidationResult:
         code: str = 'ok',
         error: str = '',
         reported_model: str | None = None,
+        capabilities: dict[str, bool] | None = None,
     ):
         self.ok = ok
         self.code = code
         self.error = error
         self.reported_model = reported_model
+        self.capabilities = capabilities or {}
 
     def to_dict(self) -> dict:
-        return {
+        data = {
             'ok': self.ok,
             'code': self.code,
             'error': self.error,
             'reported_model': self.reported_model,
         }
+        if self.capabilities:
+            data['capabilities'] = self.capabilities
+        return data
 
 
 def _probe_url(base_url: str) -> str:
@@ -367,7 +384,7 @@ async def verify_key_via_models(
     return ProfileValidationResult(ok=True, code='ok')
 
 
-async def validate_profile_env(
+async def _validate_anthropic_profile_env(
     env: dict | None,
     *,
     client: httpx.AsyncClient | None = None,
@@ -496,3 +513,240 @@ async def validate_profile_env(
     finally:
         if owns_client:
             await client.aclose()
+
+
+def _openai_probe_url(base_url: str) -> str:
+    """Join an OpenAI API root to its Responses endpoint.
+
+    OpenAI-compatible roots conventionally carry their prefix already
+    (e.g. ``/v1`` or ``/api``). Keeping the join literal avoids
+    rewriting a gateway's custom prefix.
+    """
+    return base_url.rstrip('/') + '/responses'
+
+
+def _openai_probe_body(model: str) -> dict:
+    """Small forced-tool probe used as the OpenAI Responses gate."""
+    return {
+        'model': model,
+        'input': (
+            'Call vibe_profile_probe exactly once with '
+            '{"value":"ok"}. Do not answer in prose.'
+        ),
+        'tools': [
+            {
+                'type': 'function',
+                'name': _OPENAI_PROBE_TOOL,
+                'description': 'Checks whether Agent tool calls work.',
+                'parameters': {
+                    'type': 'object',
+                    'properties': {'value': {'type': 'string'}},
+                    'required': ['value'],
+                    'additionalProperties': False,
+                },
+                'strict': True,
+            }
+        ],
+        'tool_choice': 'required',
+        'stream': True,
+    }
+
+
+def _parse_openai_response(resp: httpx.Response) -> tuple[bool, str | None]:
+    """Return ``(tool_call_seen_and_completed, reported_model)`` from
+    Responses SSE or plain JSON."""
+    tool_call_seen = False
+    reported_model: str | None = None
+    completed = False
+
+    content_type = (resp.headers.get('content-type') or '').lower()
+    if 'application/json' in content_type and not resp.text.lstrip().startswith(
+        'data:'
+    ):
+        try:
+            data = resp.json()
+        except (json.JSONDecodeError, ValueError):
+            return False, None
+        if isinstance(data, dict):
+            if data.get('model'):
+                reported_model = str(data['model'])
+            for output in data.get('output') or []:
+                if (
+                    isinstance(output, dict)
+                    and output.get('type') == 'function_call'
+                    and output.get('name') == _OPENAI_PROBE_TOOL
+                ):
+                    tool_call_seen = True
+            completed = data.get('status') in (None, 'completed')
+        return tool_call_seen and completed, reported_model
+
+    for raw_line in resp.text.splitlines():
+        line = raw_line.strip()
+        if not line.startswith('data:'):
+            continue
+        payload = line[5:].strip()
+        if not payload or payload == '[DONE]':
+            continue
+        try:
+            event = json.loads(payload)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        item = event.get('item')
+        if isinstance(item, dict) and item.get('type') == 'function_call':
+            if item.get('name') == _OPENAI_PROBE_TOOL:
+                tool_call_seen = True
+        response = event.get('response')
+        if isinstance(response, dict):
+            if response.get('model'):
+                reported_model = str(response['model'])
+            for output in response.get('output') or []:
+                if (
+                    isinstance(output, dict)
+                    and output.get('type') == 'function_call'
+                    and output.get('name') == _OPENAI_PROBE_TOOL
+                ):
+                    tool_call_seen = True
+        if event.get('type') == 'response.completed':
+            completed = True
+    return tool_call_seen and completed, reported_model
+
+
+async def _validate_openai_responses_profile_env(
+    env: dict | None,
+    *,
+    client: httpx.AsyncClient | None = None,
+) -> ProfileValidationResult:
+    """Verify the minimum OpenAI Responses features Vibe Seller needs."""
+    env = env or {}
+    base_url = (env.get(OPENAI_BASE_URL_KEY) or '').strip()
+    if not base_url:
+        return ProfileValidationResult(
+            ok=False,
+            code='missing_base_url',
+            error=f'Base URL is required (set {OPENAI_BASE_URL_KEY}).',
+        )
+    placeholder = _PLACEHOLDER_RE.search(base_url)
+    if placeholder:
+        return ProfileValidationResult(
+            ok=False,
+            code='placeholder',
+            error=(
+                f'Base URL still contains the placeholder '
+                f'{placeholder.group(0)} — replace it before saving.'
+            ),
+        )
+    api_key = (env.get(OPENAI_API_KEY_KEY) or '').strip()
+    if not api_key:
+        return ProfileValidationResult(
+            ok=False,
+            code='missing_key',
+            error=f'API key is required (set {OPENAI_API_KEY_KEY}).',
+        )
+    model = (env.get(OPENAI_MODEL_KEY) or '').strip()
+    if not model:
+        return ProfileValidationResult(
+            ok=False,
+            code='missing_model',
+            error=f'Model is required (set {OPENAI_MODEL_KEY}).',
+        )
+
+    url = _openai_probe_url(base_url)
+    headers = {
+        'Authorization': f'Bearer {api_key}',
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream, application/json',
+    }
+    body = _openai_probe_body(model)
+
+    owns_client = client is None
+    if owns_client:
+        decision = await decide_model_path_async(base_url, env)
+        client = httpx.AsyncClient(
+            proxy=decision.proxy, trust_env=False, timeout=_TIMEOUT_SECONDS
+        )
+    try:
+        try:
+            resp = await client.post(url, json=body, headers=headers)
+        except httpx.HTTPError as e:
+            logger.debug('OpenAI profile probe to %s failed: %s', url, e)
+            return ProfileValidationResult(
+                ok=False,
+                code='unreachable',
+                error=f'Could not reach {base_url}: {e}',
+            )
+        status = resp.status_code
+        if status == 200:
+            ok, reported_model = _parse_openai_response(resp)
+            if ok:
+                return ProfileValidationResult(
+                    ok=True,
+                    reported_model=reported_model or model,
+                    capabilities={
+                        'responses_api': True,
+                        'streaming': True,
+                        'tool_calling': True,
+                    },
+                )
+            return ProfileValidationResult(
+                ok=False,
+                code='protocol',
+                error=(
+                    'Endpoint responded 200 but did not emit a completed '
+                    'OpenAI Responses tool call. Check that the base URL '
+                    'supports POST /responses with function tools.'
+                ),
+            )
+        message = _extract_error_message(resp)
+        if status in (401, 403):
+            return ProfileValidationResult(
+                ok=False,
+                code='auth',
+                error=f'Authentication failed (HTTP {status}). '
+                f'Check the API key. {message}'.strip(),
+            )
+        if status == 404:
+            return ProfileValidationResult(
+                ok=False,
+                code='not_found',
+                error=f'Responses endpoint not found (HTTP 404). '
+                f'Check OPENAI_BASE_URL. {message}'.strip(),
+            )
+        return ProfileValidationResult(
+            ok=False,
+            code='http_error',
+            error=f'HTTP {status}: {message}'.strip(),
+        )
+    finally:
+        if owns_client:
+            await client.aclose()
+
+
+async def validate_profile_env(
+    env: dict | None,
+    *,
+    backend: str | None = None,
+    protocol: str | None = None,
+    client: httpx.AsyncClient | None = None,
+) -> ProfileValidationResult:
+    """Validate an AI profile's endpoint according to its backend."""
+    try:
+        normalized_backend = normalize_backend(backend)
+        normalized_protocol = normalize_protocol(normalized_backend, protocol)
+    except ValueError as exc:
+        return ProfileValidationResult(
+            ok=False, code='invalid_backend', error=str(exc)
+        )
+    if (
+        normalized_backend == BACKEND_CODEX
+        and normalized_protocol == PROTOCOL_OPENAI_RESPONSES
+    ):
+        return await _validate_openai_responses_profile_env(env, client=client)
+    if normalized_backend == BACKEND_CLAUDE:
+        return await _validate_anthropic_profile_env(env, client=client)
+    return ProfileValidationResult(
+        ok=False,
+        code='invalid_backend',
+        error=f'Unsupported backend/protocol: {normalized_backend}/{normalized_protocol}',
+    )

@@ -12,9 +12,13 @@ from app.ai.context_window import window_missing
 from app.ai.model_sources import MODEL_SOURCES, ModelSourceError, list_models
 from app.ai.profile_validation import validate_profile_env
 from app.ai.profiles import (
+    BACKEND_CLAUDE,
+    BACKEND_CODEX,
     DEFAULT_PROFILE_ID,
     ProfileManager,
     custom_profile_labels,
+    normalize_backend,
+    normalize_protocol,
     profile_host,
     profile_kind,
 )
@@ -37,7 +41,18 @@ async def list_profiles(_user: User = Depends(get_current_user)):
     """
     return {
         'profiles': [
-            {**p, 'context_window_missing': window_missing(p.get('env') or {})}
+            {
+                **p,
+                'backend': normalize_backend(p.get('backend')),
+                'protocol': normalize_protocol(
+                    p.get('backend'), p.get('protocol')
+                ),
+                'context_window_missing': (
+                    False
+                    if normalize_backend(p.get('backend')) == BACKEND_CODEX
+                    else window_missing(p.get('env') or {})
+                ),
+            }
             for p in ProfileManager.list_profiles()
         ]
     }
@@ -50,6 +65,8 @@ async def create_profile(
 ):
     """Create a new AI profile."""
     try:
+        backend = normalize_backend(data.get('backend'))
+        protocol = normalize_protocol(backend, data.get('protocol'))
         existing_count = len(ProfileManager.list_profiles())
         profile = ProfileManager.create_profile(
             profile_id=data['id'],
@@ -57,6 +74,8 @@ async def create_profile(
             env=data.get('env', {}),
             description=data.get('description', ''),
             load_global_mcp=data.get('load_global_mcp', False),
+            backend=backend,
+            protocol=protocol,
         )
         telemetry.send(
             TelemetryEvent.AI_PROFILE_CREATED,
@@ -81,7 +100,20 @@ async def update_profile(
 ):
     """Update an AI profile."""
     try:
-        profile = ProfileManager.update_profile(profile_id, data)
+        existing = ProfileManager.get_profile(profile_id) or {}
+        backend_supplied = 'backend' in data
+        backend = normalize_backend(
+            data.get('backend', existing.get('backend', BACKEND_CLAUDE))
+        )
+        updates = dict(data)
+        updates['backend'] = backend
+        protocol_value = updates.get('protocol')
+        if not backend_supplied or backend == normalize_backend(
+            existing.get('backend')
+        ):
+            protocol_value = updates.get('protocol', existing.get('protocol'))
+        updates['protocol'] = normalize_protocol(backend, protocol_value)
+        profile = ProfileManager.update_profile(profile_id, updates)
         return profile
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -176,7 +208,16 @@ async def validate_profile(
     key validates the stored key, not the mask. Creation probes send
     no ``profile_id`` and must carry the real key.
     """
-    result = await validate_profile_env(data.get('env') or {})
+    backend = data.get('backend')
+    protocol = data.get('protocol')
+    if backend is None and protocol is None:
+        result = await validate_profile_env(data.get('env') or {})
+    else:
+        result = await validate_profile_env(
+            data.get('env') or {},
+            backend=backend,
+            protocol=protocol,
+        )
     return result.to_dict()
 
 
