@@ -1,0 +1,17 @@
+# Minimal runtime dependencies for Cindy Direct Ziniao MCP (no Node.js, no Codex, no Chromium download)
+fastapi
+uvicorn[standard]
+httpx
+aiohttp>=3.9
+websockets
+playwright
+openpyxl>=3.1
+cryptography
+psutil
+sqlalchemy
+pydantic-settings
+email-validator
+packaging
+tzlocal
+posthog
+python-multipart

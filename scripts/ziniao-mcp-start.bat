@@ -13,9 +13,9 @@ echo   Uses Cindy's OWN model (zero second AI, zero MCP token).
 echo ================================================================
 echo.
 
-:: ---- Step 1: Python venv (NO Node.js, NO Codex CLI, NO frontend build needed) ----
+:: ---- Step 1: Lightweight Python venv (NO Node.js, NO Codex, NO frontend build) ----
 if not exist ".venv\Scripts\python.exe" (
-    echo [1/3] Creating lightweight Python virtual environment...
+    echo [1/4] Creating lightweight Python virtual environment...
     where uv >nul 2>&1
     if !errorlevel! equ 0 (
         call uv venv .venv --python 3.12 >nul 2>&1
@@ -25,7 +25,11 @@ if not exist ".venv\Scripts\python.exe" (
             pause
             exit /b 1
         )
-        call uv pip install --python ".venv\Scripts\python.exe" -e .
+        call uv pip install --python ".venv\Scripts\python.exe" -r requirements-ziniao-mcp.txt
+        if !errorlevel! neq 0 (
+            echo [INFO] Retrying with Tsinghua PyPI mirror...
+            call uv pip install --python ".venv\Scripts\python.exe" -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements-ziniao-mcp.txt
+        )
     ) else (
         where py >nul 2>&1
         if !errorlevel! equ 0 (
@@ -46,7 +50,11 @@ if not exist ".venv\Scripts\python.exe" (
             pause
             exit /b 1
         )
-        call ".venv\Scripts\python.exe" -m pip install -e .
+        call ".venv\Scripts\python.exe" -m pip install -r requirements-ziniao-mcp.txt
+        if !errorlevel! neq 0 (
+            echo [INFO] Retrying with Tsinghua PyPI mirror...
+            call ".venv\Scripts\python.exe" -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements-ziniao-mcp.txt
+        )
     )
     if !errorlevel! neq 0 (
         echo [ERROR] Failed to install Python dependencies.
@@ -54,11 +62,15 @@ if not exist ".venv\Scripts\python.exe" (
         exit /b 1
     )
 ) else (
-    echo [1/3] Python .venv already ready.
+    echo [1/4] Python .venv already ready.
 )
 
-:: ---- Step 2: Ensure local Ziniao account (auto-reads existing DB if present) ----
-echo [2/3] Checking local Ziniao account...
+:: ---- Step 2: Sync latest ziniao-cindy-ops Skill into Cindy ----
+echo [2/4] Syncing latest ziniao-cindy-ops Skill for Cindy...
+call ".venv\Scripts\python.exe" "scripts\ziniao_mcp_launcher.py" install-skills
+
+:: ---- Step 3: Ensure local Ziniao account (auto-reads existing DB if present) ----
+echo [3/4] Checking local Ziniao account...
 call ".venv\Scripts\python.exe" "scripts\ziniao_mcp_launcher.py" ensure-account %*
 if !errorlevel! neq 0 (
     echo [ERROR] Ziniao account setup did not complete.
@@ -66,8 +78,8 @@ if !errorlevel! neq 0 (
     exit /b 1
 )
 
-:: ---- Step 3: Start loopback MCP daemon & show 2-field Cindy card ----
-echo [3/3] Starting local Ziniao MCP daemon on 127.0.0.1:%PORT% ...
+:: ---- Step 4: Start loopback MCP daemon & show 2-field Cindy card ----
+echo [4/4] Starting local Ziniao MCP daemon on 127.0.0.1:%PORT% ...
 call ".venv\Scripts\python.exe" "scripts\ziniao_mcp_launcher.py" start --port %PORT% --copy-url
 if !errorlevel! neq 0 (
     pause

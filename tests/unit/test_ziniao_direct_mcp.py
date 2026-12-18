@@ -17,7 +17,11 @@ from app.ziniao_mcp.browser_ops import inspect_downloads
 from app.ziniao_mcp.server import create_app
 from app.ziniao_mcp.session import StoreProfile, ZiniaoSessionManager
 from app.ziniao_mcp.tools import TOOLS
-from scripts.ziniao_mcp_launcher import render_direct_cindy_card
+from scripts.build_ziniao_package import build_package
+from scripts.ziniao_mcp_launcher import (
+    install_cindy_skills,
+    render_direct_cindy_card,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -338,3 +342,30 @@ async def test_open_session_connects_directly_to_native_ziniao_cdp_port():
     fake_pw.chromium.connect_over_cdp.assert_awaited_once_with(
         'http://127.0.0.1:45678', timeout=30000
     )
+
+
+def test_install_cindy_skills_and_build_operator_package(tmp_path: Path):
+    pkg_dir, zip_path = build_package(
+        out_dir=tmp_path,
+        version='v-test',
+        sop_url='https://feishu.cn/docx/example',
+    )
+    assert pkg_dir.is_dir()
+    assert zip_path.is_file()
+    assert (pkg_dir / '1-首次安装并启动.bat').is_file()
+    assert (pkg_dir / '2-开机一键启动.bat').is_file()
+    assert (pkg_dir / '5-更新Cindy技能包.bat').is_file()
+    assert (pkg_dir / 'requirements-ziniao-mcp.txt').is_file()
+    assert (pkg_dir / 'runtime' / 'app' / 'ziniao_mcp' / 'server.py').is_file()
+    assert 'https://feishu.cn/docx/example' in (
+        pkg_dir / '使用说明.txt'
+    ).read_text(encoding='utf-8-sig')
+
+    target_skills = tmp_path / 'user_skills'
+    installed = install_cindy_skills(
+        repo_root=pkg_dir / 'runtime', target_root=target_skills
+    )
+    assert installed is not None and installed.is_file()
+    skill_text = installed.read_text(encoding='utf-8')
+    assert 'Send to Amazon' in skill_text
+    assert '两步验证码' in skill_text

@@ -19,7 +19,6 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 import uvicorn
 
-from app.agent_mcp.protocol import negotiate_version
 from app.config import LOCALHOST
 from app.ziniao_mcp.accounts import load_ziniao_credentials
 from app.ziniao_mcp.session import ZiniaoSessionManager
@@ -28,6 +27,20 @@ from app.ziniao_mcp.tools import TOOLS, dispatch_tool
 logger = logging.getLogger(__name__)
 
 DEFAULT_PORT = 17777
+_SUPPORTED_PROTOCOL_VERSIONS = (
+    '2024-11-05',
+    '2025-03-26',
+    '2025-06-18',
+    '2025-11-25',
+)
+
+
+def _negotiate_version(requested: Any) -> str:
+    if isinstance(requested, str) and requested in _SUPPORTED_PROTOCOL_VERSIONS:
+        return requested
+    return _SUPPORTED_PROTOCOL_VERSIONS[-1]
+
+
 _LOOPBACK_HOSTS = frozenset({'127.0.0.1', 'localhost', '[::1]', '::1', 'test', 'testserver'})
 
 _INSTRUCTIONS = (
@@ -175,7 +188,7 @@ def create_app(
                 if isinstance(params, dict)
                 else None
             )
-            negotiated = negotiate_version(requested_ver)
+            negotiated = _negotiate_version(requested_ver)
             logger.info(
                 'MCP initialize (client_ver=%s -> negotiated=%s, sid=%s)',
                 requested_ver,

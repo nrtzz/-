@@ -103,11 +103,57 @@ def copy_to_clipboard(text: str) -> bool:
         return False
 
 
+def _find_skill_source(repo_root: Path = REPO_ROOT) -> Path | None:
+    """Locate bundled ``ziniao-cindy-ops`` skill in either repo or packaged layout."""
+    candidates = (
+        repo_root / 'agent' / 'skills' / 'ziniao-cindy-ops',
+        repo_root.parent / 'skills' / 'ziniao-cindy-ops',
+    )
+    for cand in candidates:
+        if (cand / 'SKILL.md').is_file():
+            return cand
+    return None
+
+
+def install_cindy_skills(
+    *,
+    repo_root: Path = REPO_ROOT,
+    target_root: Path | None = None,
+) -> Path | None:
+    """Copy ``ziniao-cindy-ops`` skill into ``~/.agents/skills`` for Cindy auto-discovery."""
+    src = _find_skill_source(repo_root)
+    if src is None:
+        print('  [WARN] 未找到内置 ziniao-cindy-ops 技能目录，跳过技能同步。')
+        return None
+    dest_base = target_root or (Path.home() / '.agents' / 'skills')
+    dest = dest_base / 'ziniao-cindy-ops'
+    dest.mkdir(parents=True, exist_ok=True)
+    for item in src.rglob('*'):
+        if item.is_file():
+            rel = item.relative_to(src)
+            out = dest / rel
+            out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(item, out)
+    skill_md = dest / 'SKILL.md'
+    print(f'  [OK] 已自动安装/更新 Cindy 技能：ziniao-cindy-ops -> {skill_md}')
+    return skill_md
+
+
 def render_direct_cindy_card(
     *, port: int = DEFAULT_PORT, repo_root: Path = REPO_ROOT
 ) -> str:
     mcp_url = f'http://127.0.0.1:{port}/mcp'
-    skill_path = repo_root / 'agent' / 'skills' / 'ziniao-cindy-ops' / 'SKILL.md'
+    installed_skill = Path.home() / '.agents' / 'skills' / 'ziniao-cindy-ops' / 'SKILL.md'
+    src_skill = _find_skill_source(repo_root)
+    skill_path = (
+        installed_skill
+        if installed_skill.is_file()
+        else (
+            (src_skill / 'SKILL.md')
+            if src_skill
+            else (repo_root / 'agent' / 'skills' / 'ziniao-cindy-ops' / 'SKILL.md')
+        )
+    )
     lines = [
         '',
         '=' * 66,
@@ -118,9 +164,10 @@ def render_direct_cindy_card(
         '    2. 传输类型    : HTTP',
         f'    3. URL         : {mcp_url}',
         '    4. Token       : 【直接留空，什么都不用填！】',
+        '  保存后请点 Cindy 左上角「+ 新建」开新对话使用！',
         '-' * 66,
-        f'  推荐导入 Cindy Skill : {skill_path}',
-        '    -> 教 Cindy 的 GPT-6.3 Astra 极速抓表 + 写操作前强制向你确认',
+        f'  Cindy 操店技能包     : {skill_path}',
+        '    -> 已内置紫鸟自动登录/两步验证 + 亚马逊 FBA 批量建货件规范',
         '  特点：零二次配模型 / 零 Token / 仅本机可连 / 只控你自己的紫鸟',
         '=' * 66,
         '',
@@ -263,7 +310,14 @@ def main(argv: list[str] | None = None) -> int:
     status_p = sub.add_parser('status', help='Check local Ziniao MCP status.')
     status_p.add_argument('--port', type=int, default=DEFAULT_PORT)
 
+    sub.add_parser(
+        'install-skills',
+        help='Install/update ziniao-cindy-ops skill into ~/.agents/skills.',
+    )
+
     args = parser.parse_args(argv)
+    if args.cmd == 'install-skills':
+        return 0 if install_cindy_skills() is not None else 1
     if args.cmd == 'ensure-account':
         return ensure_account(reconfigure=args.reconfigure)
     if args.cmd == 'start':
