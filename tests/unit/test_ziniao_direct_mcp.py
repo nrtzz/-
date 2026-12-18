@@ -10,6 +10,7 @@ import httpx
 import openpyxl
 import pytest
 
+from app.browser.base import BrowserSessionInfo
 from app.utils.crypto import encrypt_password
 from app.ziniao_mcp import accounts as acc_mod
 from app.ziniao_mcp.browser_ops import inspect_downloads
@@ -282,3 +283,58 @@ def test_direct_cindy_card_mentions_loopback_and_blank_token(tmp_path: Path):
     assert 'http://127.0.0.1:17777/mcp' in card
     assert '留空' in card
     assert 'ziniao-cindy-ops' in card
+
+
+@pytest.mark.asyncio
+async def test_open_session_connects_directly_to_native_ziniao_cdp_port():
+    mgr = ZiniaoSessionManager()
+    mgr._profiles_cache = [
+        StoreProfile(browser_oauth='5555', store_name='朱烨敏-王佳俊-CA')
+    ]
+    fake_page = mock.MagicMock(url='https://sellercentral.amazon.ca/home')
+    fake_page.is_closed.return_value = False
+    fake_page.title = mock.AsyncMock(return_value='Seller Central')
+    fake_browser = mock.MagicMock()
+    fake_browser.is_connected.return_value = True
+    fake_browser.contexts = [mock.MagicMock(pages=[fake_page])]
+
+    fake_pw = mock.MagicMock()
+    fake_pw.chromium.connect_over_cdp = mock.AsyncMock(return_value=fake_browser)
+
+    fake_creds = acc_mod.ZiniaoCredentials(
+        company='Corp', username='user', password='pw'
+    )
+    fake_backend = mock.MagicMock()
+    fake_backend.start = mock.AsyncMock(
+        return_value=BrowserSessionInfo(cdp_port=45678)
+    )
+    fake_backend.stop = mock.AsyncMock()
+
+    with (
+        mock.patch.object(
+            mgr,
+            '_require_credentials',
+            new_callable=mock.AsyncMock,
+            return_value=fake_creds,
+        ),
+        mock.patch.object(
+            mgr,
+            '_ensure_playwright',
+            new_callable=mock.AsyncMock,
+            return_value=fake_pw,
+        ),
+        mock.patch(
+            'app.ziniao_mcp.session.ensure_ziniao_running',
+            new_callable=mock.AsyncMock,
+        ),
+        mock.patch(
+            'app.ziniao_mcp.session.ZiniaoBackend', return_value=fake_backend
+        ),
+    ):
+        res = await mgr.open_store(store='朱烨敏-王佳俊-CA')
+
+    assert res['ok'] is True
+    assert res['store_name'] == '朱烨敏-王佳俊-CA'
+    fake_pw.chromium.connect_over_cdp.assert_awaited_once_with(
+        'http://127.0.0.1:45678', timeout=30000
+    )

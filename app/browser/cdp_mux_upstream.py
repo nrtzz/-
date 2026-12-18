@@ -557,7 +557,7 @@ class _UpstreamMixin:
         request: Request,
     ) -> Response | None:
         """Handle HTTP requests for CDP discovery endpoints."""
-        path = request.path
+        path = request.path.rstrip('/') or '/'
 
         if path == '/json/version' or path == '/json':
             data = await self._fetch_upstream_http('/json/version')

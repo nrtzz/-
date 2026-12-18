@@ -298,14 +298,36 @@ class ZiniaoSessionManager:
             }
             session_info = await backend.start(browser_config)
             pw = await self._ensure_playwright()
+            # Connect Playwright directly to Ziniao's native CDP port so:
+            # 1) Playwright sees Ziniao's pre-opened Seller Central tabs (the
+            #    multi-task CDPMuxProxy hides unowned tabs by design), and
+            # 2) Chrome's native /json/version/ discovery answers cleanly.
+            cdp_endpoint = (
+                f'http://{LOCALHOST}:{session_info.cdp_port}'
+                if session_info.cdp_port
+                else f'ws://{LOCALHOST}:{proxy_port}/client-cindy'
+            )
             try:
                 browser = await pw.chromium.connect_over_cdp(
-                    f'http://{LOCALHOST}:{proxy_port}',
+                    cdp_endpoint,
                     timeout=30000,
                 )
             except BaseException:
                 await backend.stop(session_info)
                 raise
+
+            initial_idx = 0
+            if browser.contexts:
+                open_pages = [
+                    p for p in browser.contexts[0].pages if not p.is_closed()
+                ]
+                for idx, p in enumerate(open_pages):
+                    u = (p.url or '').lower()
+                    if u.startswith(('http://', 'https://')) and not u.startswith(
+                        'chrome-extension://'
+                    ):
+                        initial_idx = idx
+                        break
 
             sess = OpenStoreSession(
                 profile=profile,
@@ -315,7 +337,7 @@ class ZiniaoSessionManager:
                 backend=backend,
                 session_info=session_info,
                 browser=browser,
-                active_tab_index=0,
+                active_tab_index=initial_idx,
             )
             self._sessions[profile.browser_oauth] = sess
             return sess
