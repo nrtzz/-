@@ -118,7 +118,7 @@ if not exist "frontend\dist\index.html" (
 )
 
 :: ---- Step 4: Configure Company OpenAI Relay + Local Cindy Token ----
-echo [Setup 4/4] Running OpenAI relay & Cindy token wizard...
+echo [Setup 4/4] Running OpenAI relay ^& Cindy token wizard...
 call ".venv\Scripts\python.exe" "scripts\cindy_local_setup.py" setup --port %PORT%
 if !errorlevel! neq 0 (
     echo [ERROR] Setup wizard did not complete.

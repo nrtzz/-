@@ -122,10 +122,12 @@ async def save_openai_profile(
     if existing:
         profile = ProfileManager.update_profile(
             profile_id,
-            name=profile_name.strip() or DEFAULT_PROFILE_NAME,
-            env=env,
-            backend=BACKEND_CODEX,
-            protocol=PROTOCOL_OPENAI_RESPONSES,
+            {
+                'name': profile_name.strip() or DEFAULT_PROFILE_NAME,
+                'env': env,
+                'backend': BACKEND_CODEX,
+                'protocol': PROTOCOL_OPENAI_RESPONSES,
+            },
         )
     else:
         profile = ProfileManager.create_profile(

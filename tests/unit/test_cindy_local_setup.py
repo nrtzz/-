@@ -115,6 +115,30 @@ async def test_configure_openai_profile_and_default_user(
         assert fetched is not None
         assert fetched['backend'] == BACKEND_CODEX
 
+    # Updating an existing codex profile must also work via update_profile(id, dict).
+    with (
+        mock.patch('app.ai.profiles.PROFILES_PATH', profiles_file),
+        mock.patch.object(setup_mod, 'async_session', session_maker),
+        mock.patch.object(
+            setup_mod, 'init_db', new_callable=mock.AsyncMock
+        ),
+        mock.patch.object(
+            setup_mod,
+            'validate_profile_env',
+            new_callable=mock.AsyncMock,
+            return_value=ProfileValidationResult(
+                ok=True, reported_model='gpt-6.2 sol'
+            ),
+        ),
+    ):
+        updated = await setup_mod.configure_openai_profile_interactive(
+            repo_root=tmp_path,
+            model='gpt-6.2 sol',
+            non_interactive=True,
+        )
+    assert updated['id'] == setup_mod.DEFAULT_PROFILE_ID
+    assert updated['env']['OPENAI_MODEL'] == 'gpt-6.2 sol'
+
 
 @pytest.mark.asyncio
 async def test_ensure_cindy_token_reuses_valid_cache_and_rotates_on_revoke(
