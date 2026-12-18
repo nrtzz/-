@@ -19,6 +19,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 import uvicorn
 
+from app.agent_mcp.protocol import negotiate_version
 from app.config import LOCALHOST
 from app.ziniao_mcp.accounts import load_ziniao_credentials
 from app.ziniao_mcp.session import ZiniaoSessionManager
@@ -26,7 +27,6 @@ from app.ziniao_mcp.tools import TOOLS, dispatch_tool
 
 logger = logging.getLogger(__name__)
 
-PROTOCOL_VERSION = '2025-03-26'
 DEFAULT_PORT = 17777
 _LOOPBACK_HOSTS = frozenset({'127.0.0.1', 'localhost', '[::1]', '::1', 'test', 'testserver'})
 
@@ -170,10 +170,22 @@ def create_app(
             session_id = request.headers.get('mcp-session-id') or (
                 f'zn_{secrets.token_hex(12)}'
             )
+            requested_ver = (
+                params.get('protocolVersion')
+                if isinstance(params, dict)
+                else None
+            )
+            negotiated = negotiate_version(requested_ver)
+            logger.info(
+                'MCP initialize (client_ver=%s -> negotiated=%s, sid=%s)',
+                requested_ver,
+                negotiated,
+                session_id,
+            )
             return _rpc_ok(
                 req_id,
                 {
-                    'protocolVersion': PROTOCOL_VERSION,
+                    'protocolVersion': negotiated,
                     'capabilities': {'tools': {'listChanged': True}},
                     'serverInfo': {
                         'name': 'ziniao-direct-mcp',
@@ -189,6 +201,12 @@ def create_app(
 
         if method == 'tools/list':
             return _rpc_ok(req_id, {'tools': TOOLS})
+
+        if method == 'resources/list':
+            return _rpc_ok(req_id, {'resources': []})
+
+        if method == 'prompts/list':
+            return _rpc_ok(req_id, {'prompts': []})
 
         if method == 'tools/call':
             tool_name = str(params.get('name') or '')
