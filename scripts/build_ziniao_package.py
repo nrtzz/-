@@ -24,6 +24,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.ziniao_mcp_launcher import (  # noqa: E402
+    BUNDLED_PLAYBOOKS,
+    copy_bundled_playbooks,
+)
+
 PACKAGE_DIR_NAME = 'Cindy-紫鸟直连安装包'
 
 _BAT_SETUP = r"""@echo off
@@ -260,7 +265,7 @@ def _render_readme(version: str, sop_url: str) -> str:
         f'【首次使用 3 步走（约 3 分钟）】\n'
         f'  第 1 步：把压缩包解压到固定文件夹（如 D:\\Cindy-紫鸟直连安装包），\n'
         f'          双击「1-首次安装并启动.bat」：\n'
-        f'          - 自动装好轻量运行环境 + 自动把最新 Cindy 操店技能包写入本机；\n'
+        f'          - 自动装好轻量运行环境 + 自动把最新 Cindy 操店技能包（含全部 {len(BUNDLED_PLAYBOOKS)} 套平台宝藏手册：亚马逊广告/优惠券/FBA/Listing/报表/发票、Noon、千牛、评论采集）写入本机；\n'
         f'          - 按提示输入你自己的紫鸟 企业名称 / 员工账号 / 密码（仅填一次，本机加密保存）；\n'
         f'          - 自动启动本机服务 http://127.0.0.1:17777/mcp 并复制地址到剪贴板。\n\n'
         f'  第 2 步：打开 Cindy -> 设置 -> 工具 -> 外部 MCP -> 添加服务：\n'
@@ -317,10 +322,18 @@ def build_package(
         pkg_dir / 'requirements-ziniao-mcp.txt',
     )
 
-    # 3. Bundled Cindy skills (latest distilled ziniao-cindy-ops).
+    # 3. Bundled Cindy skills (latest distilled ziniao-cindy-ops + 15 curated platform playbooks).
     skill_src = repo_root / 'agent' / 'skills' / 'ziniao-cindy-ops'
     skill_dst = pkg_dir / 'skills' / 'ziniao-cindy-ops'
     shutil.copytree(skill_src, skill_dst)
+    copied_pb_files = copy_bundled_playbooks(
+        repo_root / 'app' / 'skills_v2',
+        skill_dst / 'references' / 'playbooks',
+    )
+    if copied_pb_files == 0:
+        raise RuntimeError(
+            f'No platform playbooks copied from {repo_root / "app" / "skills_v2"}'
+        )
 
     # 4. Numbered double-click launchers (CRLF line endings for Windows cmd.exe).
     bat_files = {

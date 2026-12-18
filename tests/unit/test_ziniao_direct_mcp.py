@@ -369,3 +369,17 @@ def test_install_cindy_skills_and_build_operator_package(tmp_path: Path):
     skill_text = installed.read_text(encoding='utf-8')
     assert 'Send to Amazon' in skill_text
     assert '两步验证码' in skill_text
+    assert '/workflow/coupons/create' in skill_text
+
+    pb_root = installed.parent / 'references' / 'playbooks'
+    assert pb_root.is_dir()
+    assert len([p for p in pb_root.iterdir() if p.is_dir()]) == 15
+    assert (pb_root / 'amazon-ads' / 'references' / 'mechanics-coupons.md').is_file()
+    assert (pb_root / 'amazon-listing' / 'PLAYBOOK.md').is_file()
+    assert (pb_root / 'amazon-reports' / 'PLAYBOOK.md').is_file()
+    assert (pb_root / 'amazon-invoice' / 'PLAYBOOK.md').is_file()
+    assert (pb_root / 'noon-ads' / 'PLAYBOOK.md').is_file()
+    assert (pb_root / 'qianniu-ads' / 'PLAYBOOK.md').is_file()
+    assert (pb_root / 'review-collect' / 'PLAYBOOK.md').is_file()
+    # Inner playbooks must use PLAYBOOK.md (not SKILL.md) so scanners keep 1 top-level skill.
+    assert list(pb_root.rglob('SKILL.md')) == []

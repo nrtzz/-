@@ -103,6 +103,52 @@ def copy_to_clipboard(text: str) -> bool:
         return False
 
 
+BUNDLED_PLAYBOOKS: tuple[str, ...] = (
+    'amazon-ads',
+    'amazon-fba-inbound',
+    'amazon-invoice',
+    'amazon-listing',
+    'amazon-reports',
+    'amazon-shared',
+    'noon-ads',
+    'noon-exports',
+    'noon-fbn',
+    'noon-listing',
+    'noon-shared',
+    'qianniu-ads',
+    'qianniu-listing',
+    'qianniu-shared',
+    'review-collect',
+)
+
+
+def copy_bundled_playbooks(
+    skills_v2_root: Path, dest_playbooks_dir: Path
+) -> int:
+    """Copy curated e-commerce playbooks, renaming inner ``SKILL.md`` -> ``PLAYBOOK.md``."""
+    if not skills_v2_root.is_dir():
+        return 0
+    copied = 0
+    for name in BUNDLED_PLAYBOOKS:
+        src_dir = skills_v2_root / name
+        if not src_dir.is_dir():
+            continue
+        out_dir = dest_playbooks_dir / name
+        if out_dir.exists():
+            shutil.rmtree(out_dir)
+        for item in src_dir.rglob('*'):
+            if not item.is_file() or '__pycache__' in item.parts:
+                continue
+            rel = item.relative_to(src_dir)
+            if rel == Path('SKILL.md'):
+                rel = Path('PLAYBOOK.md')
+            target = out_dir / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(item, target)
+            copied += 1
+    return copied
+
+
 def _find_skill_source(repo_root: Path = REPO_ROOT) -> Path | None:
     """Locate bundled ``ziniao-cindy-ops`` skill in either repo or packaged layout."""
     candidates = (
@@ -120,7 +166,7 @@ def install_cindy_skills(
     repo_root: Path = REPO_ROOT,
     target_root: Path | None = None,
 ) -> Path | None:
-    """Copy ``ziniao-cindy-ops`` skill into ``~/.agents/skills`` for Cindy auto-discovery."""
+    """Copy ``ziniao-cindy-ops`` skill + 15 platform playbooks into ``~/.agents/skills``."""
     src = _find_skill_source(repo_root)
     if src is None:
         print('  [WARN] 未找到内置 ziniao-cindy-ops 技能目录，跳过技能同步。')
@@ -129,13 +175,29 @@ def install_cindy_skills(
     dest = dest_base / 'ziniao-cindy-ops'
     dest.mkdir(parents=True, exist_ok=True)
     for item in src.rglob('*'):
-        if item.is_file():
+        if item.is_file() and '__pycache__' not in item.parts:
             rel = item.relative_to(src)
             out = dest / rel
             out.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(item, out)
+
+    # In source-repo mode, also copy the 15 curated playbooks from app/skills_v2.
+    # In packaged-zip mode, skills/ziniao-cindy-ops/references/playbooks is already present.
+    playbooks_dir = dest / 'references' / 'playbooks'
+    skills_v2_dir = repo_root / 'app' / 'skills_v2'
+    if not (src / 'references' / 'playbooks').is_dir() and skills_v2_dir.is_dir():
+        copy_bundled_playbooks(skills_v2_dir, playbooks_dir)
+
+    pb_count = (
+        sum(1 for p in playbooks_dir.iterdir() if p.is_dir())
+        if playbooks_dir.is_dir()
+        else 0
+    )
     skill_md = dest / 'SKILL.md'
-    print(f'  [OK] 已自动安装/更新 Cindy 技能：ziniao-cindy-ops -> {skill_md}')
+    print(
+        f'  [OK] 已自动安装/更新 Cindy 技能：ziniao-cindy-ops'
+        f'（含 {pb_count} 套全平台实战参考手册）-> {skill_md}'
+    )
     return skill_md
 
 
