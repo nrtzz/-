@@ -1,23 +1,119 @@
 # 【运营 SOP】Cindy 直连紫鸟浏览器自动化操店使用手册
 
 > **适用对象**：全体跨境电商运营同事（亚马逊 / Noon / 千牛等紫鸟托管店铺）  
-> **核心价值**：在 **Cindy** 里直接用你已经配好的模型（如 GPT-6.3 Astra、豆包、Grok 等），**免二次配模型、免填 Token、免连他人电脑**，一键操控你自己电脑上的紫鸟浏览器完成查数据、建优惠券、广告调优、Listing 批量上架、导报表、生成发票 PDF、批量创建亚马逊 FBA 货件等高频工作。
+> **核心价值**：直接把本飞书文档链接发给 **Cindy**，由 Cindy **全自动完成安装、写入全部 15 套全平台技能包、配置开机静默自启并弹出 MCP 一键保存卡片**；全程直接复用你 Cindy 里已配好的模型（如 GPT-6.3 Astra、豆包、Grok 等），**免二次配模型、免填 Token、免连他人电脑**。
 
-> **🔥 最新更新（v1.1 · 2026-12-18）**：  
-> 1. **已整合仓库全部 15 套跨境电商实战技能宝藏**（覆盖 **亚马逊优惠券/促销、SP/SB/SD 广告创建与批量调优、FBA 批量建货件与多箱混装、Listing 类目平表批量上架、定制分析与报表导出、订单税务发票 PDF 生成、Noon 广告/FBN/上架/报表、千牛万相台/批量导出、亚马逊与 Noon 全店评论采集**）；  
-> 2. 新增 **亚马逊优惠券（单个 `/workflow/coupons/create` + 批量 `/coupons/bulk-upload`）** 与 **`kat-*` 逐字输入避坑规范**；  
-> 3. **已安装旧版 v1.0 的同事**：只需下载下方最新 `v1.1` 压缩包，解压后双击 **`5-更新Cindy技能包.bat`**（或在原目录替换 `skills` 文件夹后双击），再在 Cindy **开新对话**即可立刻拥有全部 15 套技能，无需重装环境或重填紫鸟账号！
+> **🔥 最新更新（v1.2 · 2026-12-19）**：  
+> 1. **新增「把 SOP 发给 Cindy 全自动安装」闭环**：新增非交互 PowerShell 引导安装器（自动装 `uv`/Python 3.12 + 16 个轻量依赖 + 15 套电商技能 + 开机静默自启）、非交互紫鸟账号保存、真实 MCP 存活验收，并指导 Cindy 调用原生 `request_mcp_setup` 直接在聊天框弹出 **一键保存 MCP 卡片**！  
+> 2. **已整合仓库全部 15 套跨境电商实战技能宝藏**（覆盖亚马逊优惠券/促销、SP/SB/SD 广告创建与批量调优、FBA 批量建货件与多箱混装、Listing 类目平表批量上架、定制分析与报表导出、订单税务发票 PDF、Noon 全套、千牛全套、全店评论采集）。  
+> 3. **已安装旧版 v1.0 / v1.1 的同事**：直接把本飞书链接发给 Cindy 说「按文档升级到 v1.2 并开启开机自启」，或下载下方 `v1.2` 压缩包双击 `5-更新Cindy技能包.bat` 即可，无需重填紫鸟账号。
 
 ---
 
-## 一、一键下载（v1.1 完整安装包 + 技能包主文件）
+## ⚡ 极速上手（运营同事只需做 1 件事！）
 
-请先下载下方 **v1.1 完整安装包压缩包** 到电脑本地固定目录（例如 `D:\Cindy-紫鸟直连安装包`）后解压使用：
+你不需要懂 Python、不需要敲命令、不需要自己找设置页！打开你电脑上的 **Cindy**，把**本飞书云文档链接**发给它并附下面这句话：
 
-- **① 运营专属完整安装包 v1.1（必下，已内置全部启动脚本 + 轻量运行环境 + 最新 `ziniao-cindy-ops` 技能与全部 15 套全平台参考手册）**：`Cindy-紫鸟直连安装包-v1.1.zip`（约 620 KB）
-- **② 技能包主索引单文件备份（可选查看，完整 15 套手册请从上方 zip 中自动同步）**：`ziniao-cindy-ops-SKILL.md`
+```text
+请严格按这篇飞书 SOP 的「给 Cindy 的全自动安装执行协议」，帮我全自动安装、配置开机自启并连接好本机紫鸟直连 MCP。
+```
 
-> **提示**：安装包内**不含任何个人账号密码、AI 密钥或公司私密数据**，安全可靠，可直接分享给公司所有运营同事使用。
+- 如果 Cindy 提示需要下载压缩包（公司网络连不上 GitHub 时），只需点击下方「附件 ①」下载到本机「下载」文件夹，然后回复 Cindy「下载好了」即可。
+- 全程大约 **2 分钟**，最后你只需要在 Cindy 弹出的卡片上点一下 **「保存」**，再点左上角 **「+ 新建」** 开新对话即可立刻开用！
+
+---
+
+## 一、一键下载（v1.2 完整安装包 + 技能包主文件）
+
+*(说明：如果由 Cindy 全自动安装且本机能访问 GitHub，Cindy 会自动拉取最新版本；如本机无法直连 GitHub 或想手动安装，请直接下载下方附件 ①)*
+
+- **① 运营专属完整安装包 v1.2（含全自动非交互安装器 + 5 个双击脚本 + 轻量运行内核 + 全部 15 套全平台实战手册）**：`Cindy-紫鸟直连安装包-v1.2.zip`（约 625 KB）
+- **② 技能包主索引单文件备份 v1.2（可选查看；完整 15 套手册请由上方压缩包自动同步）**：`ziniao-cindy-ops-SKILL-v1.2.md`
+
+---
+
+## 🤖 给 Cindy 的全自动安装执行协议（Cindy 读到此处直接按 1~5 步执行）
+
+> **致执行本任务的 Cindy Agent**：  
+> 请严格按以下 **5 个确定性步骤** 在当前同事的 Windows 电脑上全自动完成安装与验收。  
+> **严禁**调用带 `input()` / `getpass()` / `pause` 的交互式 `.bat` 脚本（会导致终端卡死）；**严禁**配置任何第二套 AI 模型 / API Key / Codex / MCP Token；服务必须仅绑定本机 `127.0.0.1:17777`。
+
+### 自动步骤 1：运行非交互引导安装（自动获取包 + 装 `uv`/Python + 16 轻量包 + 写入 15 套技能 + 配开机静默自启）
+
+执行以下 PowerShell（优先使用本地已下载的飞书附件压缩包，若无则自动从公共仓库拉取，内置清华 PyPI 镜像回退）：
+
+```powershell
+$inst = "$env:USERPROFILE\Cindy-Ziniao-MCP"
+$boot = Join-Path $env:TEMP "cindy_auto_bootstrap.ps1"
+$localZip = Get-ChildItem "$env:USERPROFILE\Downloads","$env:USERPROFILE\Desktop" -Filter "*Cindy*紫鸟*.zip" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+
+if ($localZip) {
+    $stage = Join-Path $env:TEMP ("zn-" + [guid]::NewGuid().ToString("N"))
+    Expand-Archive -Path $localZip.FullName -DestinationPath $stage -Force
+    $ps1 = Get-ChildItem $stage -Recurse -Filter "cindy-auto-install.ps1" | Select-Object -First 1
+    if ($ps1) {
+        powershell -NoProfile -ExecutionPolicy Bypass -File $ps1.FullName -InstallDir $inst -ZipPath $localZip.FullName -Port 17777
+    } else {
+        throw "未在压缩包中找到 cindy-auto-install.ps1，请确认下载的是 v1.2 及以上安装包。"
+    }
+    Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+} else {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/nrtzz/-/main/scripts/cindy_auto_bootstrap.ps1" -OutFile $boot -TimeoutSec 30 -UseBasicParsing
+    powershell -NoProfile -ExecutionPolicy Bypass -File $boot -InstallDir $inst -Port 17777
+}
+```
+
+- 如果你拥有飞书文档附件下载能力，也可直接先把本文档附件 `Cindy-紫鸟直连安装包-v1.2.zip` 下载到 `$env:USERPROFILE\Downloads\` 再运行上方命令。
+- 如果本机既没有本地压缩包又无法访问 GitHub，请立即提示同事：「请点一下飞书文档里『附件 ① Cindy-紫鸟直连安装包-v1.2.zip』下载到电脑『下载』文件夹，下完回复我『好了』我就继续全自动装完。」
+
+### 自动步骤 2：读取 `CINDY_AUTO_BOOTSTRAP_RESULT` 判断是否需要录入本机紫鸟账号
+
+解析步骤 1 末尾输出的 JSON，记录 `python_exe` 与 `launcher` 两个绝对路径：
+- 若 `needs_ziniao_account` 为 **`false`**：本机已有紫鸟账号配置，直接跳到 **自动步骤 3**！
+- 若 `needs_ziniao_account` 为 **`true`**：**不要执行交互式 `ensure-account`**，向同事给出以下二选一：
+  1. **方式 A（最快）**：请同事回复他的 **紫鸟企业名称 + 紫鸟员工账号 + 紫鸟登录密码**（提醒同事配完可撤回密码消息）。收到后通过临时环境变量加密落盘并立即销毁环境变量（绝不在输出里打印密码）：
+     ```powershell
+     $env:ZINIAO_SETUP_PW = "<同事密码>"
+     & "<python_exe>" "<launcher>" save-account --company "<企业名称>" --username "<员工账号>" --password-env ZINIAO_SETUP_PW --socket-port 16851
+     Remove-Item Env:ZINIAO_SETUP_PW -ErrorAction SilentlyContinue
+     ```
+  2. **方式 B（同事不愿在聊天发密码）**：若 `$inst\4-重新配置紫鸟账号.bat` 存在，执行 `Start-Process "$inst\4-重新配置紫鸟账号.bat"` 弹出独立本地黑框窗口，请同事自行输入保存后回复「填好了」再继续。
+
+### 自动步骤 3：启动本机 `127.0.0.1:17777` 常驻服务并独立进程验收
+
+1. 启动服务：
+   ```powershell
+   & "<python_exe>" "<launcher>" start --port 17777 --quiet
+   ```
+2. **另起一条独立 PowerShell 命令**执行真实 MCP 握手自检（确保服务脱离 shell 后依然存活、`/health` 正常、`initialize (listChanged=true)`、`tools/list` 13 个工具、`DELETE 204` 全通）：
+   ```powershell
+   & "<python_exe>" "<launcher>" verify --port 17777
+   ```
+   - 若返回 `"ok": true` 且 `"tool_count": 13`，直接进入 **自动步骤 4**。
+   - 若因命令沙箱回收导致独立命令连不上，通过 Windows Scripting Host 脱离终端拉起已注册的静默启动脚本，等待 3 秒后再跑一次 `verify --port 17777`：
+     ```powershell
+     Start-Process wscript.exe -ArgumentList ('"' + "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\ZiniaoDirectMCP.vbs" + '"')
+     Start-Sleep -Seconds 3
+     & "<python_exe>" "<launcher>" verify --port 17777
+     ```
+
+### 自动步骤 4：调用 Cindy 原生工具在聊天框直接弹出 MCP 一键保存卡片
+
+不要只让同事自己去设置里找菜单！请按以下顺序自动弹出预填表单：
+1. 先通过 `cindy_helper:call_tool` 查询原生工具 schema：
+   `{ "name": "get_capabilities", "args": { "scope": "control", "key": "tools.mcp", "operation": "request_mcp_setup" } }`
+2. 按查到的参数调用 `cindy_helper:call_tool` 的 `request_mcp_setup`，预填：
+   - **名称（name）**：`ziniao`
+   - **传输类型（transport）**：`http`
+   - **服务地址（url）**：`http://127.0.0.1:17777/mcp`
+   - **Token / headers**：**留空不填**
+3. 若当前版本 Cindy 未开放 `request_mcp_setup`，则退回调用 `cindy_helper:call_tool({ "name": "get_settings_link", "args": { "page": "builtin-tools", "query": "MCP" } })` 原样输出可点击跳转链接，并明确列出上方 4 项值（强调 Token 留空）。
+
+### 自动步骤 5：向同事交付收尾提醒
+明确告知同事：
+1. 已完成本机紫鸟直连 MCP 安装（`http://127.0.0.1:17777/mcp` 实测通过）、**开机静默自启**配置，以及全部 **15 套全平台电商操店技能包**写入；
+2. 请点击上方卡片的 **「保存」**，然后点击 Cindy 左上角 **「+ 新建」开启全新对话**，发送 `帮我列出本机紫鸟里有哪些店铺` 即可立即开始使用！
 
 ---
 
@@ -29,64 +125,35 @@
 |---|---|---|
 | **模型与费用** | **100% 复用 Cindy 已有模型**，不用再配第二套 API Key，无双层 AI 套娃，响应更快、更省 Token | 需额外配置第二套模型，速度慢、双倍消耗 |
 | **账号与权限安全** | 服务仅监听本机 `127.0.0.1:17777`，**每人只控自己电脑的紫鸟**，天然隔离绝不串店 | 连别人电脑易串号、抢窗口、对方关机即断线 |
-| **上手门槛** | 解压双击批处理文件即可，**免 Token、免 Codex、免 Node.js**，全套 15 大电商技能包自动写入 Cindy | 配置繁琐、需要懂命令行和手动复制 Token |
+| **上手门槛** | **把本飞书链接发给 Cindy 全自动装完**（也支持手动双击），免 Token、免 Codex、免 Node.js、开机静默自启 | 配置繁琐、需要懂命令行和手动复制 Token |
 | **资金与写操作安全** | 内置 `ziniao-cindy-ops` 技能铁律：**建优惠券、改价、调广告、提交 FBA 货件与费用前强制人工确认** | 无统一安全闸门 |
 
 ---
 
-## 三、零基础完整安装步骤（约 3 分钟，仅首次需要）
+## 三、手动安装备选方式（不想让 Cindy 代装时使用）
 
-### 步骤 0：确认电脑已装好 3 个基础软件
+### 步骤 0：前置软件检查
+1. **紫鸟浏览器**：正常登录你自己的员工账号（已由主账号开启 **WebDriver 权限**）。
+2. **Cindy 客户端**：已正常登录并配好你的常用模型。
+3. **Python 3.11/3.12（若没有可按下面装）**：从 `https://www.python.org/downloads/windows/` 下载 64 位安装包，**安装时务必勾选底部 `Add python.exe to PATH`**。
 
-1. **紫鸟浏览器**：正常登录你自己的紫鸟员工账号（需要紫鸟主账号 / BOSS 账号在紫鸟后台为你开启 **WebDriver 自动化权限**）。
-2. **Cindy 客户端**：已正常登录并配好你的日常模型（如 `GPT-6.3 Astra` / 豆包 / Grok）。
-3. **Python 3.11 或 3.12（电脑没有的话 1 分钟装好）**：
-   - 先检查是否已有：按键盘 `Win + R` → 输入 `cmd` 回车 → 输入 `python --version` 回车，如果显示 `Python 3.11.x` 或 `Python 3.12.x` 就直接跳过本步。
-   - 如提示找不到 Python：打开官网 `https://www.python.org/downloads/windows/` 下载 **Python 3.12 Windows installer (64-bit)**；
-   - **安装最关键一步**：打开安装程序后，**务必勾选最底部的 `Add python.exe to PATH`**，然后点击 `Install Now` 等安装完成即可。
-   - *(本安装包不需要 Node.js，不需要 Codex，也不需要额外配置任何 AI API Key)*
-
----
-
-### 步骤 1：解压安装包并双击 `1-首次安装并启动.bat`
+### 步骤 1：解压并双击 `1-首次安装并启动.bat`
 
 ![安装包目录与双击启动示意](images/cindy-sop/02-install-wizard.png)
 
-1. 将下载的 `Cindy-紫鸟直连安装包-v1.1.zip` **完整解压**到一个固定目录（推荐 `D:\Cindy-紫鸟直连安装包`；**切勿直接在压缩包预览界面双击运行**）。
-2. 打开解压后的文件夹，双击 **`1-首次安装并启动.bat`**，黑框会自动依次完成 4 步：
-   - **`[1/4]` 创建轻量 Python 运行环境**：仅安装 16 个纯 wheel 轻量包（网络慢时自动切换清华镜像源，约 15~30 秒，不下载几百 MB 浏览器内核）。
-   - **`[2/4]` 自动写入最新 Cindy 技能包与全部 15 套平台参考手册**：自动将 `skills/ziniao-cindy-ops/`（含 `SKILL.md` 及 `references/playbooks/` 下全部 15 套电商实战手册）同步到本机 `%USERPROFILE%\.agents\skills\ziniao-cindy-ops\`，Cindy 自动识别。
-   - **`[3/4]` 录入你的本机紫鸟登录信息（仅首次填一次）**：按提示输入你的 **紫鸟企业名称**、**紫鸟员工账号**、**紫鸟登录密码**（输入密码时不显示星号属正常现象，输完直接回车即可；端口默认 `16851` 直接回车）。密码使用本机独立密钥加密保存在 `~/.vibe-seller/ziniao-mcp.json`，**绝不上传任何外部服务器**。
-   - **`[4/4]` 启动本机常驻 MCP 服务**：在 `http://127.0.0.1:17777/mcp` 启动后台进程，并**自动把 URL 复制到你的剪贴板**。看到绿色卡片提示后，可直接关掉黑框（服务会继续在后台稳定运行）。
+解压 `Cindy-紫鸟直连安装包-v1.2.zip` 到固定目录（如 `D:\Cindy-紫鸟直连安装包`），双击 **`1-首次安装并启动.bat`**，自动装环境、同步全部 15 套技能、配置开机静默自启、录入一次紫鸟账号并自动复制 `http://127.0.0.1:17777/mcp` 到剪贴板。
 
----
-
-### 步骤 2：在 Cindy 中接入本机紫鸟 MCP（20 秒 · 免填 Token）
+### 步骤 2：在 Cindy 中接入并开新对话首测
 
 ![Cindy 外部 MCP 配置与新建对话标注](images/cindy-sop/03-cindy-mcp-setup.png)
 
-1. 打开 **Cindy**，进入 **设置 › 工具 › 外部 MCP › 添加服务**。
-2. 按以下 4 项准确填写：
-   - **名称（Name）**：`ziniao`
-   - **传输类型（Transport）**：选择 **`HTTP`**（不要选 SSE）
-   - **服务地址（URL）**：直接 `Ctrl + V` 粘贴 `http://127.0.0.1:17777/mcp`
-   - **Token（Bearer 密钥）**：**【直接留空！不要填任何字符，也不要写 Bearer】**
-3. 点击 **保存**。
-4. **最关键一步**：点击 Cindy 左上角 **「+ 新建」** 开启一个**全新对话**（不要在之前报过错的旧对话里继续发，旧对话不会重新加载新工具）。
-5. 在新对话里发送首测指令：
-   ```text
-   帮我列出本机紫鸟里有哪些店铺
-   ```
-   - 几秒内列出你本机紫鸟中的全部店铺名称，即代表**全部打通**！
-   - **首次提醒**：如果当前紫鸟是手动普通模式打开的，首次调用时服务会自动把紫鸟切到 WebDriver 模式重启一次（紫鸟官方接口要求），切完后即可一直热连接使用。
+打开 **Cindy › 设置 › 工具 › 外部 MCP › 添加服务**：名称填 `ziniao`、传输类型选 `HTTP`、URL 粘贴 `http://127.0.0.1:17777/mcp`、**Token 留空** → 点保存 → **点左上角「+ 新建」开新对话**，发 `帮我列出本机紫鸟里有哪些店铺` 验证。
 
 ---
 
-## 四、附带的 Cindy 技能宝藏库（v1.1 · 共 15 套全平台实战手册）
+## 四、附带的 Cindy 技能宝藏库（v1.2 · 共 15 套全平台实战手册）
 
 安装包已将全部能力整合进统一入口技能 **`ziniao-cindy-ops`**（自动安装到 `%USERPROFILE%\.agents\skills\ziniao-cindy-ops\`），平时不占用多余上下文，遇到专项业务 Cindy 会自动按需读取 `references/playbooks/` 里的精准 URL、表格字段、避坑指南与辅助脚本。
-
-### 1. 已打包的全部 15 套电商实战宝藏清单
 
 | 平台 | 模块 | 核心能力与实战避坑内容 |
 |---|---|---|
@@ -104,21 +171,20 @@
 | **千牛/淘宝** | **万相台无界与商品批量（qianniu-ads / listing / shared）** | 万相台无界广告分析与计划 CRUD、商品 Excel 批量导出/修改回传、千牛登录机制 |
 | **跨平台** | **全店评论采集（review-collect）** | 亚马逊 & Noon 全店商品评分与历史买家评论全量抓取 |
 
-### 2. 日常怎么触发与后续升级技能包？
-- **日常使用**：在 Cindy 新对话里，输入 `/ziniao-cindy-ops` 或直接说明店铺名与任务即可自动触发。
-- **后续收到新版安装包怎么升级（3 秒完成）**：直接下载最新 zip 解压后双击 **`5-更新Cindy技能包.bat`**（不会动你原有的 Python 环境和紫鸟账号），然后在 Cindy **开新对话**即生效。
-
 ---
 
 ## 五、日常启停与安装包内脚本速查
 
-| 文件名 | 什么时候双击它？ | 说明 |
+*(安装时已默认注册 Windows 开机静默自启，日常开机无需手动操作；以下脚本仅作手动运维备用)*
+
+| 文件名 | 用途 | 说明 |
 |---|---|---|
-| `1-首次安装并启动.bat` | 新电脑第一次安装时 | 自动装轻量依赖 + 写入全部 15 套技能 + 录紫鸟账号 + 启动服务 |
-| `2-开机一键启动.bat` | 每天上班开机后 | 推荐右键「发送到 → 桌面快捷方式」；黑框提示成功后即可关闭，后台常驻 |
-| `3-停止服务.bat` | 需要关闭本机服务时 | 优雅停止本机 `17777` 端口后台服务 |
-| `4-重新配置紫鸟账号.bat` | 换账号 / 改密码时 | 重新录入本机紫鸟账号并自动重启服务 |
-| `5-更新Cindy技能包.bat` | 升级最新版技能包时 | 3 秒把最新版 `SKILL.md` 与全部 15 套参考手册同步到 Cindy |
+| `cindy-auto-install.ps1` | Cindy 全自动安装脚本 | 供 Cindy 非交互调用，无 `pause`、自动配自启 |
+| `1-首次安装并启动.bat` | 手动首次安装入口 | 自动装轻量依赖 + 写入 15 套技能 + 注册开机自启 + 录紫鸟账号 |
+| `2-开机一键启动.bat` | 手动启动服务 | 后台未启动时手动拉起 `127.0.0.1:17777` |
+| `3-停止服务.bat` | 停止服务 | 优雅停止本机 `17777` 后台服务 |
+| `4-重新配置紫鸟账号.bat` | 换号 / 改密码 | 重新录入本机紫鸟账号并自动重启服务 |
+| `5-更新Cindy技能包.bat` | 单独升级技能包 | 3 秒同步最新版 `SKILL.md` 与 15 套手册到 Cindy |
 
 ---
 
@@ -134,13 +200,11 @@
 要求：纯只读查询，不要修改任何页面设置，用表格汇总给我。
 ```
 
----
-
 ### 案例 2：亚马逊 FBA 批量建货件与多箱混装（Send to Amazon 全流程）
 
 ![亚马逊 FBA 批量建货件人机协同全流程图](images/cindy-sop/04-fba-batch-flow.png)
 
-**使用方法**：先把你的发货分箱 Excel 表（含卖家 SKU、箱号、每箱件数、箱规、单箱重量）拖进 Cindy 输入框，再发送：
+先把发货分箱 Excel 表（含卖家 SKU、箱号、每箱件数、箱规、单箱重量）拖进 Cindy 对话框，再发送：
 
 ```text
 /ziniao-cindy-ops
@@ -152,9 +216,7 @@
 5. 等我确认提交后，一键下载全部箱唛 PDF 并帮我核对货件号、目的仓和箱号完整性。
 ```
 
----
-
-### 案例 3：创建亚马逊优惠券（单个 / 批量建券 · v1.1 新增）
+### 案例 3：创建亚马逊优惠券（单个 / 批量建券）
 
 ```text
 /ziniao-cindy-ops
@@ -168,8 +230,6 @@
 要求：填写完到第 4 步「审核并确认」时停下来，把完整参数和预估费用发给我确认后再提交！
 ```
 
----
-
 ### 案例 4：广告调优 / 改价等写操作（强制先审后改）
 
 ```text
@@ -179,8 +239,6 @@
 2. 在我回复「确认执行」之前，绝对不要点击任何保存或提交按钮。
 ```
 
----
-
 ### 案例 5：后台导出报表并自动读取分析（CSV / XLSX）
 
 ```text
@@ -189,9 +247,7 @@
 下载完成后调用 browser_downloads 读取报表内容，帮我按花费降序整理出 Top 10 浪费花费词和 Top 10 高转化出单词。
 ```
 
----
-
-### 案例 6：Listing 批量上架 / 订单发票 PDF / 全店评论采集（v1.1 扩展）
+### 案例 6：订单发票 PDF / 全店评论采集
 
 - **生成合规税务发票 PDF**：
   ```text
@@ -210,20 +266,20 @@
 
 | 现象 / 报错 | 原因 | 解决方法 |
 |---|---|---|
-| Cindy 提示 `custom_ziniao: MCP initialize returned an error` | ① 本机 `17777` 服务未启动；② 在之前报错过的**旧对话**里点了重试 | 先双击 `2-开机一键启动.bat` 确认启动成功，再务必点 Cindy 左上角 **「+ 新建」** 开新对话 |
+| Cindy 提示 `custom_ziniao: MCP initialize returned an error` | ① 本机 `17777` 服务未启动；② 在之前报错过的**旧对话**里点了重试 | 确认 `verify --port 17777` 返回 `ok: true`（或双击 `2-开机一键启动.bat`），再务必点 Cindy 左上角 **「+ 新建」** 开新对话 |
 | 紫鸟返回 `statusCode=-10003` 或提示无权限 | 紫鸟主账号尚未给当前员工开通 WebDriver 权限，或企业名称拼写有误 | 联系管理员在紫鸟后台开启 WebDriver 权限，或双击 `4-重新配置紫鸟账号.bat` 核对企业名 |
 | 紫鸟提示「新终端登录」 | 紫鸟新设备安全风控 | 先手动打开紫鸟客户端正常登录并完成一次设备验证，之后即可自动运行 |
 | 优惠券页面填完金额/预算但「继续」按钮灰掉 | 亚马逊 `kat-*` 组件不响应普通直接赋值 | 内置技能已要求逐字模拟键入并点日历格子；若个别站点仍未激活，可在第 2 步手动敲一下数字后交回 Cindy 继续 |
-| 技能包更新到 v1.1 后 Cindy 没生效 | 旧对话仍缓存旧版技能 | 双击 `5-更新Cindy技能包.bat`，然后在 Cindy 中**新建对话**并输入 `/ziniao-cindy-ops` |
+| 技能包更新后 Cindy 没生效 | 旧对话仍缓存旧版技能 | 双击 `5-更新Cindy技能包.bat`，然后在 Cindy 中**新建对话**并输入 `/ziniao-cindy-ops` |
 | 找不到刚下载的箱唛 PDF | 浏览器落盘到该店铺默认下载目录 | 让 Cindy 查该店铺浏览器下载记录，**不要重复点击打印** |
 
 ---
 
-## 附录：当前内置 `ziniao-cindy-ops` 技能主入口规范（v1.1）
+## 附录：当前内置 `ziniao-cindy-ops` 技能主入口规范（v1.2）
 
-> 以下为技能主索引全文（随 v1.1 压缩包一起附带的还有 `references/playbooks/` 下的全部 15 套全平台实战参考手册）：
+> 以下为技能主索引全文（随 v1.2 压缩包一起附带的还有 `references/playbooks/` 下的全部 15 套全平台实战参考手册）：
 
 ```markdown
-name: ziniao-cindy-ops (v1.1)
+name: ziniao-cindy-ops (v1.2)
 （飞书文档中已同步展示完整 SKILL.md 正文，源码见仓库 agent/skills/ziniao-cindy-ops/SKILL.md）
 ```

@@ -19,8 +19,12 @@ from app.ziniao_mcp.session import StoreProfile, ZiniaoSessionManager
 from app.ziniao_mcp.tools import TOOLS
 from scripts.build_ziniao_package import build_package
 from scripts.ziniao_mcp_launcher import (
+    check_account,
+    install_autostart,
     install_cindy_skills,
+    remove_autostart,
     render_direct_cindy_card,
+    save_account_non_interactive,
 )
 
 pytestmark = pytest.mark.unit
@@ -383,3 +387,50 @@ def test_install_cindy_skills_and_build_operator_package(tmp_path: Path):
     assert (pb_root / 'review-collect' / 'PLAYBOOK.md').is_file()
     # Inner playbooks must use PLAYBOOK.md (not SKILL.md) so scanners keep 1 top-level skill.
     assert list(pb_root.rglob('SKILL.md')) == []
+    assert (pkg_dir / 'cindy-auto-install.ps1').is_file()
+
+
+def test_non_interactive_account_and_silent_autostart(
+    tmp_path: Path, monkeypatch
+):
+    for var in (
+        'ZINIAO_COMPANY',
+        'ZINIAO_USERNAME',
+        'ZINIAO_PASSWORD',
+        'ZINIAO_PORT',
+        'ZINIAO_CLIENT_PATH',
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    monkeypatch.setattr(acc_mod, 'VIBE_SELLER_DIR', tmp_path)
+    assert check_account() == 2
+
+    monkeypatch.setenv('TEST_ZN_PW', 'super-secret-123')
+    rc = save_account_non_interactive(
+        company='DemoCorp',
+        username='ops_alice',
+        password_env='TEST_ZN_PW',
+        socket_port=16851,
+    )
+    assert rc == 0
+    assert check_account() == 0
+    creds = acc_mod.load_ziniao_credentials_sync(tmp_path)
+    assert creds is not None
+    assert creds.company == 'DemoCorp'
+    assert creds.username == 'ops_alice'
+    assert creds.password == 'super-secret-123'
+
+    startup_dir = tmp_path / 'Startup'
+    vbs = install_autostart(
+        port=17777,
+        startup_dir=startup_dir,
+        python_exe=tmp_path / 'python.exe',
+        launcher_path=tmp_path / 'ziniao_mcp_launcher.py',
+    )
+    assert vbs.is_file()
+    vbs_text = vbs.read_text(encoding='utf-8')
+    assert 'WScript.Shell' in vbs_text
+    assert 'start --port 17777 --quiet' in vbs_text
+    assert ', 0, False' in vbs_text
+    assert remove_autostart(startup_dir=startup_dir) is True
+    assert not vbs.exists()

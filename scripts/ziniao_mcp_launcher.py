@@ -282,10 +282,205 @@ def ensure_account(*, reconfigure: bool = False) -> int:
         print('  [!] 企业名称、账号、密码均为必填，请重新输入。\n')
 
 
-def start_daemon(*, port: int = DEFAULT_PORT, copy_url: bool = False) -> int:
+def check_account() -> int:
+    """Non-interactive credential status check (exit 0 if ready, 2 if missing)."""
+    existing = load_ziniao_credentials_sync()
+    if existing is None:
+        print(json.dumps({'configured': False}, ensure_ascii=False))
+        return 2
+    print(
+        json.dumps(
+            {
+                'configured': True,
+                'company': existing.company,
+                'username': existing.username,
+                'socket_port': existing.socket_port,
+                'source': existing.source,
+            },
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
+def save_account_non_interactive(
+    *,
+    company: str,
+    username: str,
+    password: str = '',
+    password_env: str = '',
+    socket_port: int = DEFAULT_SOCKET_PORT,
+    client_path: str = DEFAULT_CLIENT_PATH,
+) -> int:
+    """Save encrypted Ziniao credentials without interactive prompts."""
+    resolved_pw = password.strip()
+    if not resolved_pw and password_env:
+        resolved_pw = os.environ.get(password_env, '').strip()
+    if not (company.strip() and username.strip() and resolved_pw):
+        print(
+            'Error: --company, --username, and --password (or --password-env) '
+            'are all required.',
+            file=sys.stderr,
+        )
+        return 1
+    path = save_ziniao_credentials_sync(
+        company=company.strip(),
+        username=username.strip(),
+        password=resolved_pw,
+        socket_port=int(socket_port),
+        client_path=client_path,
+    )
+    print(
+        json.dumps(
+            {
+                'ok': True,
+                'saved_to': str(path),
+                'company': company.strip(),
+                'username': username.strip(),
+                'socket_port': int(socket_port),
+            },
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
+def _startup_vbs_path(startup_dir: Path | None = None) -> Path:
+    if startup_dir is not None:
+        base = startup_dir
+    else:
+        appdata = os.environ.get('APPDATA') or str(
+            Path.home() / 'AppData' / 'Roaming'
+        )
+        base = (
+            Path(appdata)
+            / 'Microsoft'
+            / 'Windows'
+            / 'Start Menu'
+            / 'Programs'
+            / 'Startup'
+        )
+    return base / 'ZiniaoDirectMCP.vbs'
+
+
+def install_autostart(
+    *,
+    port: int = DEFAULT_PORT,
+    startup_dir: Path | None = None,
+    python_exe: Path | None = None,
+    launcher_path: Path | None = None,
+) -> Path:
+    """Install a silent per-user Windows Startup VBS (no admin, no black window)."""
+    vbs = _startup_vbs_path(startup_dir)
+    vbs.parent.mkdir(parents=True, exist_ok=True)
+    py = str((python_exe or Path(sys.executable)).resolve())
+    script = str((launcher_path or Path(__file__)).resolve())
+    cmd = f'"{py}" "{script}" start --port {int(port)} --quiet'
+    vbs_escaped = cmd.replace('"', '""')
+    content = (
+        'Set ws = CreateObject("WScript.Shell")\r\n'
+        f'ws.Run "{vbs_escaped}", 0, False\r\n'
+    )
+    vbs.write_bytes(content.encode('utf-8'))
+    print(f'  [OK] 已配置开机静默自启 -> {vbs}')
+    return vbs
+
+
+def remove_autostart(*, startup_dir: Path | None = None) -> bool:
+    vbs = _startup_vbs_path(startup_dir)
+    if vbs.is_file():
+        vbs.unlink()
+        print(f'  [OK] 已取消开机静默自启 ({vbs})')
+        return True
+    print('  未检测到开机自启项。')
+    return False
+
+
+def verify_live_mcp(port: int = DEFAULT_PORT) -> tuple[bool, dict]:
+    """Run real loopback /health + MCP initialize/tools_list/DELETE verification."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    base = f'http://{LOCALHOST}:{port}'
+    report: dict = {'ok': False, 'url': f'{base}/mcp'}
+    try:
+        with opener.open(f'{base}/health', timeout=5) as resp:
+            health = json.loads(resp.read().decode('utf-8'))
+        report['health'] = health
+        if not health.get('ok'):
+            report['error'] = 'health check returned ok=false'
+            return False, report
+
+        def _rpc(payload: dict, sid: str | None = None) -> tuple[int, str | None, dict]:
+            headers = {'Content-Type': 'application/json'}
+            if sid:
+                headers['Mcp-Session-Id'] = sid
+            req = urllib.request.Request(
+                f'{base}/mcp',
+                data=json.dumps(payload).encode('utf-8'),
+                headers=headers,
+                method='POST',
+            )
+            with opener.open(req, timeout=5) as r:
+                return (
+                    r.status,
+                    r.headers.get('Mcp-Session-Id'),
+                    json.loads(r.read().decode('utf-8')),
+                )
+
+        st1, sid, init_body = _rpc({
+            'jsonrpc': '2.0',
+            'id': 1,
+            'method': 'initialize',
+            'params': {'protocolVersion': '2025-11-25', 'capabilities': {}},
+        })
+        result1 = init_body.get('result') or {}
+        list_changed = bool(
+            ((result1.get('capabilities') or {}).get('tools') or {}).get(
+                'listChanged'
+            )
+        )
+        st2, _, list_body = _rpc(
+            {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'}, sid=sid
+        )
+        tools = (list_body.get('result') or {}).get('tools') or []
+        del_req = urllib.request.Request(
+            f'{base}/mcp',
+            headers={'Mcp-Session-Id': sid} if sid else {},
+            method='DELETE',
+        )
+        with opener.open(del_req, timeout=5) as del_resp:
+            del_status = del_resp.status
+
+        report.update({
+            'init_status': st1,
+            'list_changed': list_changed,
+            'tools_status': st2,
+            'tool_count': len(tools),
+            'delete_status': del_status,
+        })
+        ok = (
+            st1 == 200
+            and list_changed
+            and st2 == 200
+            and len(tools) >= 13
+            and del_status == 204
+        )
+        report['ok'] = ok
+        return ok, report
+    except Exception as exc:
+        report['error'] = f'{type(exc).__name__}: {exc}'
+        return False, report
+
+
+def start_daemon(
+    *,
+    port: int = DEFAULT_PORT,
+    copy_url: bool = False,
+    quiet: bool = False,
+) -> int:
     healthy = _health_check(port, timeout=1.0)
     if healthy and healthy.get('ok'):
-        print(f'  [OK] 本机紫鸟 MCP 已在运行 (http://127.0.0.1:{port}/mcp)')
+        if not quiet:
+            print(f'  [OK] 本机紫鸟 MCP 已在运行 (http://127.0.0.1:{port}/mcp)')
     else:
         log_path = _log_file(port)
         pid_path = _pid_file(port)
@@ -326,11 +521,13 @@ def start_daemon(*, port: int = DEFAULT_PORT, copy_url: bool = False) -> int:
                 for line in tail.splitlines()[-12:]:
                     print(f'    {line}', file=sys.stderr)
             return 1
-        print(f'  [OK] 本机紫鸟 MCP 启动成功 (PID {proc.pid})')
+        if not quiet:
+            print(f'  [OK] 本机紫鸟 MCP 启动成功 (PID {proc.pid})')
 
-    print(render_direct_cindy_card(port=port))
+    if not quiet:
+        print(render_direct_cindy_card(port=port))
     mcp_url = f'http://127.0.0.1:{port}/mcp'
-    if copy_url and copy_to_clipboard(mcp_url):
+    if copy_url and copy_to_clipboard(mcp_url) and not quiet:
         print(f'  [OK] 已自动复制 URL ({mcp_url}) 到剪贴板，直接在 Cindy 的 URL 栏 Ctrl+V 即可。')
     return 0
 
@@ -362,15 +559,49 @@ def main(argv: list[str] | None = None) -> int:
     acc_p = sub.add_parser('ensure-account', help='Verify or prompt Ziniao login.')
     acc_p.add_argument('--reconfigure', action='store_true')
 
+    sub.add_parser(
+        'check-account',
+        help='Non-interactive check whether local Ziniao credentials exist.',
+    )
+
+    save_p = sub.add_parser(
+        'save-account',
+        help='Non-interactively save encrypted local Ziniao credentials.',
+    )
+    save_p.add_argument('--company', required=True)
+    save_p.add_argument('--username', required=True)
+    save_p.add_argument('--password', default='')
+    save_p.add_argument('--password-env', default='')
+    save_p.add_argument('--socket-port', type=int, default=DEFAULT_SOCKET_PORT)
+    save_p.add_argument('--client-path', default=DEFAULT_CLIENT_PATH)
+
     start_p = sub.add_parser('start', help='Start background Ziniao MCP server.')
     start_p.add_argument('--port', type=int, default=DEFAULT_PORT)
     start_p.add_argument('--copy-url', action='store_true')
+    start_p.add_argument('--quiet', action='store_true')
 
     stop_p = sub.add_parser('stop', help='Stop background Ziniao MCP server.')
     stop_p.add_argument('--port', type=int, default=DEFAULT_PORT)
 
     status_p = sub.add_parser('status', help='Check local Ziniao MCP status.')
     status_p.add_argument('--port', type=int, default=DEFAULT_PORT)
+
+    verify_p = sub.add_parser(
+        'verify',
+        help='Run live loopback /health + MCP initialize/tools/DELETE check.',
+    )
+    verify_p.add_argument('--port', type=int, default=DEFAULT_PORT)
+
+    auto_p = sub.add_parser(
+        'install-autostart',
+        help='Register silent per-user Windows Startup script.',
+    )
+    auto_p.add_argument('--port', type=int, default=DEFAULT_PORT)
+
+    sub.add_parser(
+        'remove-autostart',
+        help='Remove silent per-user Windows Startup script.',
+    )
 
     sub.add_parser(
         'install-skills',
@@ -380,12 +611,35 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.cmd == 'install-skills':
         return 0 if install_cindy_skills() is not None else 1
+    if args.cmd == 'check-account':
+        return check_account()
+    if args.cmd == 'save-account':
+        return save_account_non_interactive(
+            company=args.company,
+            username=args.username,
+            password=args.password,
+            password_env=args.password_env,
+            socket_port=args.socket_port,
+            client_path=args.client_path,
+        )
     if args.cmd == 'ensure-account':
         return ensure_account(reconfigure=args.reconfigure)
+    if args.cmd == 'install-autostart':
+        install_autostart(port=args.port)
+        return 0
+    if args.cmd == 'remove-autostart':
+        remove_autostart()
+        return 0
     if args.cmd == 'start':
-        return start_daemon(port=args.port, copy_url=args.copy_url)
+        return start_daemon(
+            port=args.port, copy_url=args.copy_url, quiet=args.quiet
+        )
     if args.cmd == 'stop':
         return stop_daemon(port=args.port)
+    if args.cmd == 'verify':
+        ok, report = verify_live_mcp(port=args.port)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0 if ok else 1
     if args.cmd == 'status':
         info = _health_check(args.port)
         if info and info.get('ok'):

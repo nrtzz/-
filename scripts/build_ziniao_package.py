@@ -112,8 +112,9 @@ if !errorlevel! neq 0 (
     exit /b 1
 )
 
-:: ---- Step 4: Start loopback MCP daemon ----
-echo [4/4] Starting local Ziniao MCP daemon on 127.0.0.1:%PORT% ...
+:: ---- Step 4: Configure silent autostart & start loopback MCP daemon ----
+echo [4/4] Registering silent autostart ^& starting local Ziniao MCP on 127.0.0.1:%PORT% ...
+call ".venv\Scripts\python.exe" "runtime\scripts\ziniao_mcp_launcher.py" install-autostart --port %PORT%
 call ".venv\Scripts\python.exe" "runtime\scripts\ziniao_mcp_launcher.py" start --port %PORT% --copy-url
 if !errorlevel! neq 0 (
     pause
@@ -316,10 +317,14 @@ def build_package(
         repo_root / 'scripts' / 'ziniao_mcp_launcher.py', launcher_dst
     )
 
-    # 2. Minimal requirements file.
+    # 2. Minimal requirements file + Cindy non-interactive bootstrapper.
     shutil.copy2(
         repo_root / 'requirements-ziniao-mcp.txt',
         pkg_dir / 'requirements-ziniao-mcp.txt',
+    )
+    shutil.copy2(
+        repo_root / 'scripts' / 'cindy_auto_bootstrap.ps1',
+        pkg_dir / 'cindy-auto-install.ps1',
     )
 
     # 3. Bundled Cindy skills (latest distilled ziniao-cindy-ops + 15 curated platform playbooks).
