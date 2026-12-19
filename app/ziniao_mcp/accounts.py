@@ -157,15 +157,53 @@ def _load_from_vibe_db(vibe_dir: Path) -> ZiniaoCredentials | None:
     )
 
 
+def _load_from_ziniao_webdriver_json(
+    home_dir: Path | None = None,
+) -> ZiniaoCredentials | None:
+    """Optional fallback to ``~/.ziniao/webdriver.json`` if configured."""
+    base = home_dir or Path.home()
+    path = base / '.ziniao' / 'webdriver.json'
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    user_info = data.get('user_info') if isinstance(data, dict) else None
+    if not isinstance(user_info, dict):
+        return None
+    company = str(user_info.get('company') or '').strip()
+    username = str(user_info.get('username') or '').strip()
+    password = str(user_info.get('password') or '').strip()
+    if not (company and username and password):
+        return None
+    try:
+        port = int(data.get('port') or data.get('socket_port') or DEFAULT_SOCKET_PORT)
+    except (TypeError, ValueError):
+        port = DEFAULT_SOCKET_PORT
+    client_path = (
+        str(data.get('client_path') or '').strip() or DEFAULT_CLIENT_PATH
+    )
+    return ZiniaoCredentials(
+        company=company,
+        username=username,
+        password=password,
+        socket_port=port,
+        client_path=client_path,
+        source='~/.ziniao/webdriver.json',
+    )
+
+
 def load_ziniao_credentials_sync(
     vibe_dir: Path | None = None,
 ) -> ZiniaoCredentials | None:
-    """Resolve Ziniao credentials synchronously (env -> json -> vibe_seller.db)."""
+    """Resolve Ziniao credentials synchronously (env -> json -> vibe_seller.db -> ~/.ziniao)."""
     root = vibe_dir or VIBE_SELLER_DIR
     return (
         _load_from_env()
         or _load_from_json(config_path(root))
         or _load_from_vibe_db(root)
+        or _load_from_ziniao_webdriver_json(root.parent)
     )
 
 

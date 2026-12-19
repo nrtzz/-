@@ -3,10 +3,11 @@
 > **适用对象**：全体跨境电商运营同事（亚马逊 / Noon / 千牛等紫鸟托管店铺）  
 > **核心价值**：直接把本飞书文档链接发给 **Cindy**，由 Cindy **全自动完成安装、写入全部 15 套全平台技能包、配置开机静默自启并弹出 MCP 一键保存卡片**；全程直接复用你 Cindy 里已配好的模型（如 GPT-6.3 Astra、豆包、Grok 等），**免二次配模型、免填 Token、免连他人电脑**。
 
-> **🔥 最新更新（v1.2 · 2026-12-19）**：  
-> 1. **新增「把 SOP 发给 Cindy 全自动安装」闭环**：新增非交互 PowerShell 引导安装器（自动装 `uv`/Python 3.12 + 16 个轻量依赖 + 15 套电商技能 + 开机静默自启）、非交互紫鸟账号保存、真实 MCP 存活验收，并指导 Cindy 调用原生 `request_mcp_setup` 直接在聊天框弹出 **一键保存 MCP 卡片**！  
-> 2. **已整合仓库全部 15 套跨境电商实战技能宝藏**（覆盖亚马逊优惠券/促销、SP/SB/SD 广告创建与批量调优、FBA 批量建货件与多箱混装、Listing 类目平表批量上架、定制分析与报表导出、订单税务发票 PDF、Noon 全套、千牛全套、全店评论采集）。  
-> 3. **已安装旧版 v1.0 / v1.1 的同事**：直接把本飞书链接发给 Cindy 说「按文档升级到 v1.2 并开启开机自启」，或下载下方 `v1.2` 压缩包双击 `5-更新Cindy技能包.bat` 即可，无需重填紫鸟账号。
+> **🔥 最新更新（v1.3 · 2026-12-19 · 修复首批同事实测全部 5 大卡点！）**：  
+> 1. **修复独立安装包 2 个致命缺文件 Bug**：彻底解决部分同事电脑运行中报错 `No module named 'app.builtin_plugin'` 和 `PackageNotFoundError: No package metadata was found for vibe-seller` 的问题，新增零依赖打包冒烟门禁！  
+> 2. **新增 `-10003` 防锁死熔断 + 消除重复登录校验**：将单次查店登录请求从 2 次降为 1 次；遇到 `-10003`（密码错/限流）立即本地熔断并提示原因（例如误填手机号/`+86` 而非 `yh...` 员工用户名），严防触发紫鸟 10 分钟锁死！  
+> 3. **极简账号向导 & 明确 Cindy 卡片引导**：取消令人困惑的「端口 16851」询问（自动默认）；强制 Cindy 弹保存卡片时第一时间提示 **「Token 和请求头必须留空，忽略‘补全缺项’直接点黑色【保存】」**；支持老版 `v1.2` 一键 `-ForceUpdate` 无损热升级！  
+> 4. **完整保留全部 15 套跨境电商实战技能宝藏**（亚马逊优惠券/促销、SP/SB/SD 广告、FBA 批量建货件与多箱混装、Listing 平表、报表/发票、Noon、千牛、全店评论采集）。
 
 ---
 
@@ -23,12 +24,12 @@
 
 ---
 
-## 一、一键下载（v1.2 完整安装包 + 技能包主文件）
+## 一、一键下载（v1.3 完整安装包 + 技能包主文件）
 
-*(说明：如果由 Cindy 全自动安装且本机能访问 GitHub，Cindy 会自动拉取最新版本；如本机无法直连 GitHub 或想手动安装，请直接下载下方附件 ①)*
+*(说明：如果由 Cindy 全自动安装且本机能访问 GitHub，Cindy 会自动拉取最新 v1.3；如本机无法直连 GitHub 或想手动安装/升级，请直接下载下方附件 ①)*
 
-- **① 运营专属完整安装包 v1.2（含全自动非交互安装器 + 5 个双击脚本 + 轻量运行内核 + 全部 15 套全平台实战手册）**：`Cindy-紫鸟直连安装包-v1.2.zip`（约 625 KB）
-- **② 技能包主索引单文件备份 v1.2（可选查看；完整 15 套手册请由上方压缩包自动同步）**：`ziniao-cindy-ops-SKILL-v1.2.md`
+- **① 运营专属完整安装包 v1.3（已修复 `builtin_plugin` / `PackageNotFoundError` 与 `-10003` 防锁死 + 全部 15 套全平台实战手册）**：`Cindy-紫鸟直连安装包-v1.3.zip`（约 630 KB）
+- **② 技能包主索引单文件备份 v1.3（可选查看；完整 15 套手册请由上方压缩包自动同步）**：`ziniao-cindy-ops-SKILL-v1.3.md`
 
 ---
 
@@ -41,15 +42,15 @@
 ### 自动步骤 1：运行非交互引导安装（自动获取包 + 装 `uv`/Python + 16 轻量包 + 写入 15 套技能 + 配开机静默自启）
 
 **获取压缩包优先级（国内网络零踩坑）**：
-1. **最优先（国内极速、不依赖外网）**：如果你当前有飞书文档附件下载工具（如 `lark-cli docs +media-download` 或飞书 MCP），先直接把本文档「附件 ① `Cindy-紫鸟直连安装包-v1.2.zip`」下载到 `$env:USERPROFILE\Downloads\Cindy-紫鸟直连安装包-v1.2.zip`；
-2. 若本机 `Downloads` / `Desktop` 已有压缩包，下方命令会自动识别并使用；
-3. 若本机没有压缩包，下方命令会自动从 `https://github.com/nrtzz/-/archive/refs/heads/main.zip` 拉取（不走国内易超时的 `raw.githubusercontent.com`）。
+1. **最优先（国内极速、不依赖外网）**：如果你当前有飞书文档附件下载工具（如 `lark-cli docs +media-download` 或飞书 MCP），先直接把本文档「附件 ① `Cindy-紫鸟直连安装包-v1.3.zip`」下载到 `$env:USERPROFILE\Downloads\Cindy-紫鸟直连安装包-v1.3.zip`；
+2. 若本机 `Downloads` / `Desktop` 已有 **v1.3** 压缩包，下方命令会自动识别并使用；
+3. 若本机没有 v1.3 压缩包，下方命令会自动从 `https://github.com/nrtzz/-/archive/refs/heads/main.zip` 拉取最新版（不走国内易超时的 `raw.githubusercontent.com`），并带上 `-ForceUpdate` 自动把旧版 `v1.2` 无损热升级到 `v1.3`（保留已填的紫鸟账号和 `.venv`）。
 
 直接执行以下 PowerShell（100% 非交互，内置清华 PyPI 镜像回退）：
 
 ```powershell
 $inst = "$env:USERPROFILE\Cindy-Ziniao-MCP"
-$localZip = Get-ChildItem "$env:USERPROFILE\Downloads","$env:USERPROFILE\Desktop" -Filter "*Cindy*紫鸟*.zip" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$localZip = Get-ChildItem "$env:USERPROFILE\Downloads","$env:USERPROFILE\Desktop" -Filter "*Cindy*紫鸟*v1.3*.zip" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 
 if (-not $localZip) {
     $ghZip = Join-Path $env:TEMP ("zn-gh-" + [guid]::NewGuid().ToString("N") + ".zip")
@@ -63,26 +64,30 @@ if (-not $localZip) {
 $stage = Join-Path $env:TEMP ("zn-stage-" + [guid]::NewGuid().ToString("N"))
 Expand-Archive -Path $zipToUse -DestinationPath $stage -Force
 $ps1 = Get-ChildItem $stage -Recurse -Include "cindy-auto-install.ps1","cindy_auto_bootstrap.ps1" | Select-Object -First 1
-if (-not $ps1) { throw "未在压缩包中找到自动安装脚本，请确认使用的是 v1.2 及以上安装包。" }
-powershell -NoProfile -ExecutionPolicy Bypass -File $ps1.FullName -InstallDir $inst -ZipPath $zipToUse -Port 17777
+if (-not $ps1) { throw "未在压缩包中找到自动安装脚本，请确认使用的是 v1.3 及以上安装包。" }
+powershell -NoProfile -ExecutionPolicy Bypass -File $ps1.FullName -InstallDir $inst -ZipPath $zipToUse -Port 17777 -ForceUpdate
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 if ($ghZip) { Remove-Item $ghZip -Force -ErrorAction SilentlyContinue }
 ```
 
-- 如果本机没有飞书附件下载权限且无法访问 GitHub，请立即提示同事：「请点一下本飞书文档里『附件 ① Cindy-紫鸟直连安装包-v1.2.zip』下载到电脑『下载』文件夹，下完回复我『好了』我就继续全自动装完。」
+- 如果本机没有飞书附件下载权限且无法访问 GitHub，请立即提示同事：「请点一下本飞书文档里『附件 ① Cindy-紫鸟直连安装包-v1.3.zip』下载到电脑『下载』文件夹，下完回复我『好了』我就继续全自动装完。」
 
 ### 自动步骤 2：读取 `CINDY_AUTO_BOOTSTRAP_RESULT` 判断是否需要录入本机紫鸟账号
 
 解析步骤 1 末尾输出的 JSON，记录 `python_exe` 与 `launcher` 两个绝对路径：
 - 若 `needs_ziniao_account` 为 **`false`**：本机已有紫鸟账号配置，直接跳到 **自动步骤 3**！
-- 若 `needs_ziniao_account` 为 **`true`**：**不要执行交互式 `ensure-account`**，向同事给出以下二选一：
-  1. **方式 A（最快）**：请同事回复他的 **紫鸟企业名称 + 紫鸟员工账号 + 紫鸟登录密码**（提醒同事配完可撤回密码消息）。收到后通过临时环境变量加密落盘并立即销毁环境变量（绝不在输出里打印密码）：
+- 若 `needs_ziniao_account` 为 **`true`**：**不要执行交互式 `ensure-account`**，向同事给出以下二选一，并**务必在消息里写清楚 3 项填写规范**（避免填错触发 `-10003`）：
+  - **① 紫鸟企业名称**：紫鸟客户端左上角显示的完整企业名；
+  - **② 紫鸟员工用户名**：企业员工账号（通常类似 `yh+手机号` 或管理员分配的账号；**不要加 `+86`，一般不是纯手机号**）；
+  - **③ 紫鸟企业登录密码**：密码输入时不显示星号属正常，输完直接按回车；**如果平时一直用短信验证码登录没设过密码，需先联系管理员在紫鸟后台重置企业登录密码**；
+  - **④ 端口不用填**（已自动默认 `16851`）。
+  1. **方式 A（最快，推荐）**：请同事在本地弹出黑框填完保存（若 `$inst\4-重新配置紫鸟账号.bat` 存在，执行 `Start-Process "$inst\4-重新配置紫鸟账号.bat"`，同时在聊天里把上方 3 项填写规范发给同事，提醒填完回复「填好了」）。
+  2. **方式 B（同事愿意直接回复）**：收到企业名/员工用户名/密码后，通过临时环境变量加密落盘并立即销毁环境变量（绝不在输出里打印密码）：
      ```powershell
      $env:ZINIAO_SETUP_PW = "<同事密码>"
-     & "<python_exe>" "<launcher>" save-account --company "<企业名称>" --username "<员工账号>" --password-env ZINIAO_SETUP_PW --socket-port 16851
+     & "<python_exe>" "<launcher>" save-account --company "<企业名称>" --username "<员工用户名>" --password-env ZINIAO_SETUP_PW --socket-port 16851
      Remove-Item Env:ZINIAO_SETUP_PW -ErrorAction SilentlyContinue
      ```
-  2. **方式 B（同事不愿在聊天发密码）**：若 `$inst\4-重新配置紫鸟账号.bat` 存在，执行 `Start-Process "$inst\4-重新配置紫鸟账号.bat"` 弹出独立本地黑框窗口，请同事自行输入保存后回复「填好了」再继续。
 
 ### 自动步骤 3：启动本机 `127.0.0.1:17777` 常驻服务并独立进程验收
 
@@ -112,12 +117,15 @@ if ($ghZip) { Remove-Item $ghZip -Force -ErrorAction SilentlyContinue }
    - **传输类型（transport）**：`http`
    - **服务地址（url）**：`http://127.0.0.1:17777/mcp`
    - **Token / headers**：**留空不填**
-3. 若当前版本 Cindy 未开放 `request_mcp_setup`，则退回调用 `cindy_helper:call_tool({ "name": "get_settings_link", "args": { "page": "builtin-tools", "query": "MCP" } })` 原样输出可点击跳转链接，并明确列出上方 4 项值（强调 Token 留空）。
+3. **【极重要！强制话术】**：弹出卡片的**同一条回复的第一行**必须加粗提醒同事：
+   > **「✅ 卡片里所有必填项（名称 `ziniao`、类型 `HTTP`、地址 `http://127.0.0.1:17777/mcp`）都已填好！下面的 `Bearer Token (可选)` 和 `请求头 (可选)` 必须保持空白什么都不要填（忽略卡片顶部系统默认的‘补全缺项’字样），直接点右下角黑色【保存】按钮即可！」**
+4. 若当前版本 Cindy 未开放 `request_mcp_setup`，则退回调用 `cindy_helper:call_tool({ "name": "get_settings_link", "args": { "page": "builtin-tools", "query": "MCP" } })` 原样输出可点击跳转链接，并明确列出上方 4 项值（强调 Token 留空）。
 
-### 自动步骤 5：向同事交付收尾提醒
+### 自动步骤 5：向同事交付收尾提醒（含 `-10003` 禁重试铁律）
 明确告知同事：
-1. 已完成本机紫鸟直连 MCP 安装（`http://127.0.0.1:17777/mcp` 实测通过）、**开机静默自启**配置，以及全部 **15 套全平台电商操店技能包**写入；
-2. 请点击上方卡片的 **「保存」**，然后点击 Cindy 左上角 **「+ 新建」开启全新对话**，发送 `帮我列出本机紫鸟里有哪些店铺` 即可立即开始使用！
+1. 已完成本机紫鸟直连 MCP v1.3 安装（`http://127.0.0.1:17777/mcp` 与本机运行模块自检全部通过）、**开机静默自启**配置，以及全部 **15 套全平台电商操店技能包**写入；
+2. 请直接点击上方卡片右下角黑色 **「保存」**（Token 和请求头保持空白），然后点击 Cindy 左上角 **「+ 新建」开启全新对话**，发送 `帮我列出本机紫鸟里有哪些店铺` 即可立即开始使用；
+3. **铁律**：如果后续调用 `ziniao_list_stores` 遇到 `-10003`（密码错误或限流），**严禁连续重试或创建定时自动复测任务**！应立即停手请同事通过 `4-重新配置紫鸟账号.bat` 核对企业名/员工用户名（非手机号）/企业登录密码后再手动测试。
 
 ---
 
@@ -145,7 +153,7 @@ if ($ghZip) { Remove-Item $ghZip -Force -ErrorAction SilentlyContinue }
 
 ![安装包目录与双击启动示意](images/cindy-sop/02-install-wizard.png)
 
-解压 `Cindy-紫鸟直连安装包-v1.2.zip` 到固定目录（如 `D:\Cindy-紫鸟直连安装包`），双击 **`1-首次安装并启动.bat`**，自动装环境、同步全部 15 套技能、配置开机静默自启、录入一次紫鸟账号并自动复制 `http://127.0.0.1:17777/mcp` 到剪贴板。
+解压 `Cindy-紫鸟直连安装包-v1.3.zip` 到固定目录（如 `D:\Cindy-紫鸟直连安装包`），双击 **`1-首次安装并启动.bat`**，自动装环境、同步全部 15 套技能、配置开机静默自启、录入一次紫鸟账号并自动复制 `http://127.0.0.1:17777/mcp` 到剪贴板。
 
 ### 步骤 2：在 Cindy 中接入并开新对话首测
 
@@ -155,7 +163,7 @@ if ($ghZip) { Remove-Item $ghZip -Force -ErrorAction SilentlyContinue }
 
 ---
 
-## 四、附带的 Cindy 技能宝藏库（v1.2 · 共 15 套全平台实战手册）
+## 四、附带的 Cindy 技能宝藏库（v1.3 · 共 15 套全平台实战手册）
 
 安装包已将全部能力整合进统一入口技能 **`ziniao-cindy-ops`**（自动安装到 `%USERPROFILE%\.agents\skills\ziniao-cindy-ops\`），平时不占用多余上下文，遇到专项业务 Cindy 会自动按需读取 `references/playbooks/` 里的精准 URL、表格字段、避坑指南与辅助脚本。
 
@@ -270,8 +278,11 @@ if ($ghZip) { Remove-Item $ghZip -Force -ErrorAction SilentlyContinue }
 
 | 现象 / 报错 | 原因 | 解决方法 |
 |---|---|---|
+| **为什么电脑已经登录了紫鸟，首次还要填一次企业名/账号/密码？** | 紫鸟官方 WebDriver 接口强制要求在 JSON 请求里校验 `企业名称 + 员工用户名 + 企业登录密码`，不支持直接复用普通短信验证码登录态 | 仅需在自己电脑本地加密填写**一次**（后续永久复用）。平时只用短信验证码登录没密码的同事，联系管理员 5 秒在紫鸟后台重置一下企业登录密码即可 |
+| Cindy 弹出保存卡片提示「补全缺项」，不知道 Token 和请求头填啥 | Cindy 系统卡片的固定抬头文案 | **Token 和请求头全部留空什么都不要填**，直接点右下角黑色 **「保存」** 按钮即可！ |
+| 紫鸟返回 `statusCode=-10003`（用户名或密码错误 / 错误次数太多需等 10 分钟） | ① 账号填成了纯手机号或带 `+86`（应填 `yh...` 企业员工用户名）；② 短信验证码账号还没设过企业登录密码；③ 连续重试触发 10 分钟限流 | **不要连续重试！** 等冷却后双击 `4-重新配置紫鸟账号.bat` 填正确的「企业名 + 员工用户名（非手机号） + 企业登录密码」，并确认管理员已开 WebDriver 权限 |
+| 旧版 v1.2 报 `No module named 'app.builtin_plugin'` 或 `PackageNotFoundError: vibe-seller` | v1.2 独立安装包漏打包动态依赖 | **已在 v1.3 彻底修复！** 把本 SOP 链接重新发给 Cindy 说「按最新 v1.3 SOP 热升级本机紫鸟直连 MCP」即可 30 秒修好 |
 | Cindy 提示 `custom_ziniao: MCP initialize returned an error` | ① 本机 `17777` 服务未启动；② 在之前报错过的**旧对话**里点了重试 | 确认 `verify --port 17777` 返回 `ok: true`（或双击 `2-开机一键启动.bat`），再务必点 Cindy 左上角 **「+ 新建」** 开新对话 |
-| 紫鸟返回 `statusCode=-10003` 或提示无权限 | 紫鸟主账号尚未给当前员工开通 WebDriver 权限，或企业名称拼写有误 | 联系管理员在紫鸟后台开启 WebDriver 权限，或双击 `4-重新配置紫鸟账号.bat` 核对企业名 |
 | 紫鸟提示「新终端登录」 | 紫鸟新设备安全风控 | 先手动打开紫鸟客户端正常登录并完成一次设备验证，之后即可自动运行 |
 | 优惠券页面填完金额/预算但「继续」按钮灰掉 | 亚马逊 `kat-*` 组件不响应普通直接赋值 | 内置技能已要求逐字模拟键入并点日历格子；若个别站点仍未激活，可在第 2 步手动敲一下数字后交回 Cindy 继续 |
 | 技能包更新后 Cindy 没生效 | 旧对话仍缓存旧版技能 | 双击 `5-更新Cindy技能包.bat`，然后在 Cindy 中**新建对话**并输入 `/ziniao-cindy-ops` |
@@ -279,11 +290,11 @@ if ($ghZip) { Remove-Item $ghZip -Force -ErrorAction SilentlyContinue }
 
 ---
 
-## 附录：当前内置 `ziniao-cindy-ops` 技能主入口规范（v1.2）
+## 附录：当前内置 `ziniao-cindy-ops` 技能主入口规范（v1.3）
 
-> 以下为技能主索引全文（随 v1.2 压缩包一起附带的还有 `references/playbooks/` 下的全部 15 套全平台实战参考手册）：
+> 以下为技能主索引全文（随 v1.3 压缩包一起附带的还有 `references/playbooks/` 下的全部 15 套全平台实战参考手册）：
 
 ```markdown
-name: ziniao-cindy-ops (v1.2)
+name: ziniao-cindy-ops (v1.3)
 （飞书文档中已同步展示完整 SKILL.md 正文，源码见仓库 agent/skills/ziniao-cindy-ops/SKILL.md）
 ```

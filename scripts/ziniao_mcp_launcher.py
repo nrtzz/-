@@ -16,6 +16,7 @@ import getpass
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -237,6 +238,9 @@ def render_direct_cindy_card(
     return '\n'.join(lines)
 
 
+_PHONE_LIKE_RE = re.compile(r'^(?:\+?86[\s-]?)?1[3-9]\d{9}$')
+
+
 def ensure_account(*, reconfigure: bool = False) -> int:
     existing = load_ziniao_credentials_sync()
     if existing is not None and not reconfigure:
@@ -246,26 +250,52 @@ def ensure_account(*, reconfigure: bool = False) -> int:
         )
         return 0
 
-    print('\n[首次配置] 请输入你自己电脑的紫鸟登录信息（仅存本机加密文件，无需任何 AI API Key）')
+    print('\n==============================================================')
+    print('  [紫鸟账号配置] 仅存在你自己电脑的加密文件中，无需任何 AI Key')
+    print('  注意：填的是「紫鸟企业员工用户名 + 企业登录密码」，不是手机号+短信验证码')
+    print('==============================================================')
     default_company = existing.company if existing else ''
     default_user = existing.username if existing else ''
-    default_port = str(existing.socket_port if existing else DEFAULT_SOCKET_PORT)
+    socket_port = existing.socket_port if existing else DEFAULT_SOCKET_PORT
 
     while True:
-        company = input(
-            f'  紫鸟企业名称 [{default_company or "必填"}]: '
-        ).strip() or default_company
-        username = input(
-            f'  紫鸟员工账号 [{default_user or "必填"}]: '
-        ).strip() or default_user
-        password = getpass.getpass('  紫鸟登录密码（输入时不回显）: ').strip()
+        company_prompt = (
+            f'  1/3 紫鸟企业名称（客户端左上角完整公司名） [{default_company}]: '
+            if default_company
+            else '  1/3 紫鸟企业名称（客户端左上角完整公司名）: '
+        )
+        company = input(company_prompt).strip() or default_company
+
+        user_prompt = (
+            f'  2/3 紫鸟员工用户名（如 yh138xxxx，勿加 +86） [{default_user}]: '
+            if default_user
+            else '  2/3 紫鸟员工用户名（如 yh138xxxx，勿加 +86）: '
+        )
+        username = input(user_prompt).strip() or default_user
+        if _PHONE_LIKE_RE.match(username):
+            print(
+                f'  [提示] 你输入的「{username}」看起来像手机号（或带 +86）。'
+            )
+            print(
+                '        紫鸟自动化接口一般要求填「企业员工用户名」（例如 yh+手机号），'
+                '填纯手机号容易报 -10003。'
+            )
+            confirm = input(
+                '        输入 r 重新填写用户名，或直接回车确认继续: '
+            ).strip().lower()
+            if confirm == 'r':
+                continue
+
+        print(
+            '  [提示] 下一步输入密码时屏幕上不会显示任何字符或星号，输完直接按回车即可。'
+        )
+        print(
+            '        如果平时只用短信验证码登录没设过密码，请联系管理员在紫鸟后台重置企业密码。'
+        )
+        pw_hint = '（直接回车沿用旧密码）' if existing is not None else ''
+        password = getpass.getpass(f'  3/3 紫鸟企业登录密码{pw_hint}: ').strip()
         if not password and existing is not None:
             password = existing.password
-        port_raw = input(f'  紫鸟 WebDriver 端口 [{default_port}]: ').strip()
-        try:
-            socket_port = int(port_raw) if port_raw else int(default_port)
-        except ValueError:
-            socket_port = DEFAULT_SOCKET_PORT
 
         if company and username and password:
             path = save_ziniao_credentials_sync(
@@ -277,9 +307,9 @@ def ensure_account(*, reconfigure: bool = False) -> int:
                 if existing
                 else DEFAULT_CLIENT_PATH,
             )
-            print(f'  [OK] 已加密保存本机紫鸟账号到 {path}')
+            print(f'  [OK] 已加密保存本机紫鸟账号到 {path}（端口默认 {socket_port}）')
             return 0
-        print('  [!] 企业名称、账号、密码均为必填，请重新输入。\n')
+        print('  [!] 企业名称、员工用户名、登录密码均为必填，请重新输入。\n')
 
 
 def check_account() -> int:
@@ -396,11 +426,37 @@ def remove_autostart(*, startup_dir: Path | None = None) -> bool:
     return False
 
 
+def _verify_runtime_imports() -> tuple[bool, str | None]:
+    """Ensure lazy runtime dependencies (telemetry + Ziniao locator) never fail."""
+    try:
+        from app import telemetry  # noqa: PLC0415
+        from app.browser import (  # noqa: PLC0415
+            ziniao,
+            ziniao_startup,
+            ziniao_utils,
+        )
+
+        _ = telemetry.APP_VERSION
+        _ = ziniao.ZiniaoBackend
+        _ = ziniao_startup.ensure_ziniao_running
+        spec = ziniao_utils._ziniao_win_app_spec()
+        if not spec.exe_names:
+            return False, 'ziniao WinAppSpec missing exe_names'
+        return True, None
+    except Exception as exc:
+        return False, f'{type(exc).__name__}: {exc}'
+
+
 def verify_live_mcp(port: int = DEFAULT_PORT) -> tuple[bool, dict]:
     """Run real loopback /health + MCP initialize/tools_list/DELETE verification."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     base = f'http://{LOCALHOST}:{port}'
     report: dict = {'ok': False, 'url': f'{base}/mcp'}
+    rt_ok, rt_err = _verify_runtime_imports()
+    report['runtime_imports_ok'] = rt_ok
+    if not rt_ok:
+        report['error'] = f'runtime import check failed: {rt_err}'
+        return False, report
     try:
         with opener.open(f'{base}/health', timeout=5) as resp:
             health = json.loads(resp.read().decode('utf-8'))

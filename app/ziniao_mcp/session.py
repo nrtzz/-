@@ -79,6 +79,41 @@ class OpenStoreSession:
     last_used: float = field(default_factory=time.monotonic)
 
 
+_AUTH_ERROR_COOLDOWN_S = 120.0
+_PHONE_LIKE_RE = re.compile(r'^(?:\+?86[\s-]?)?1[3-9]\d{9}$')
+
+
+def _format_ziniao_list_error(
+    status_code: str, err: str, result: dict[str, Any], creds: ZiniaoCredentials
+) -> str:
+    detail = err or str(result)
+    if status_code == '-10003':
+        if any(k in detail for k in ('错误次数', '分钟', '频繁', '锁定')):
+            return (
+                f'紫鸟登录接口已触发限流保护 (statusCode=-10003: {detail})。'
+                '【禁止自动重试或定时复测】！请勿继续调用 ziniao_list_stores，'
+                '请先提醒用户等待冷却时间结束，并用「4-重新配置紫鸟账号.bat」'
+                '核对企业名、员工用户名（非手机号）与企业登录密码后再由用户手动重试。'
+            )
+        if _PHONE_LIKE_RE.match(creds.username.strip()):
+            return (
+                f'紫鸟登录失败 (statusCode=-10003: {detail})。'
+                f'检测到当前配置的账号「{creds.username}」疑似手机号（或带 +86）。'
+                '紫鸟 WebDriver 自动化接口要求填写「企业员工用户名」（例如 yh138xxxx，'
+                '不要加 +86，一般不是纯手机号）和「企业登录密码」（平时只用短信验证码登录的账号'
+                '需联系管理员设置企业密码）。请运行「4-重新配置紫鸟账号.bat」修改后再试，'
+                '【切勿连续重试，以免触发紫鸟 10 分钟锁死】！'
+            )
+        return (
+            f'紫鸟登录失败 (statusCode=-10003: {detail})。'
+            '常见原因：(1) 企业名称、员工用户名（通常类似 yh+手机号，非纯手机号）或企业登录密码有误；'
+            '(2) 该账号平时仅用短信验证码登录，尚未由管理员设置企业密码；'
+            '(3) 尚未开通紫鸟 WebDriver 权限。'
+            '请运行「4-重新配置紫鸟账号.bat」核对后重试，【切勿连续重试以免触发 10 分钟限流锁死】！'
+        )
+    return f'紫鸟 getBrowserList 失败 (statusCode={status_code}): {detail}'
+
+
 class ZiniaoSessionManager:
     """Coordinates local Ziniao accounts, open store sessions, and page ops."""
 
@@ -90,6 +125,7 @@ class ZiniaoSessionManager:
         self._sessions: dict[str, OpenStoreSession] = {}
         self._profiles_cache: list[StoreProfile] = []
         self._profiles_fetched_at: float = 0.0
+        self._auth_block: tuple[tuple[str, str, str], float, str] | None = None
 
     def _lock_for(self, oauth: str) -> asyncio.Lock:
         lock = self._store_locks.get(oauth)
@@ -102,9 +138,9 @@ class ZiniaoSessionManager:
         creds = await load_ziniao_credentials(self._vibe_dir)
         if creds is None:
             raise RuntimeError(
-                '未找到本机紫鸟账号配置。请先双击运行 '
-                'scripts\\ziniao-mcp-start.bat 输入你的紫鸟企业名/账号/密码'
-                '（仅需填一次，无需任何 AI API Key）。'
+                '未找到本机紫鸟账号配置。请双击安装包里的「4-重新配置紫鸟账号.bat」'
+                '输入你的紫鸟企业名称、员工用户名和企业登录密码'
+                '（仅存本机加密文件，填一次即可，无需任何 AI API Key）。'
             )
         return creds
 
@@ -122,32 +158,51 @@ class ZiniaoSessionManager:
     ) -> dict[str, Any]:
         """Bring up Ziniao WebDriver mode and list available store profiles."""
         creds = await self._require_credentials()
+        cred_key = (creds.company, creds.username, creds.password)
         if refresh or not self._profiles_cache:
-            await ensure_ziniao_running(
-                creds.socket_port,
-                creds.client_path,
-                creds.user_info(),
-                wait_s=45.0,
-                live=bool(self._sessions),
-                retry_failed=True,
-            )
+            if self._auth_block is not None:
+                blocked_key, blocked_until, blocked_msg = self._auth_block
+                if blocked_key == cred_key and time.monotonic() < blocked_until:
+                    raise RuntimeError(blocked_msg)
+                self._auth_block = None
+
             req = {
                 'action': 'getBrowserList',
                 'requestId': str(uuid.uuid4()),
                 **creds.user_info(),
             }
+            # Try the already-running WebDriver listener once FIRST so we never
+            # double-send getBrowserList (which doubles failed-login counts and
+            # accelerates Ziniao's 10-minute -10003 lockout).
             result, _host = await try_connect_ziniao(
-                creds.socket_port, req, timeout=120
+                creds.socket_port, req, timeout=15
             )
+            if result is None:
+                await ensure_ziniao_running(
+                    creds.socket_port,
+                    creds.client_path,
+                    creds.user_info(),
+                    wait_s=45.0,
+                    live=bool(self._sessions),
+                    retry_failed=True,
+                )
+                result, _host = await try_connect_ziniao(
+                    creds.socket_port, req, timeout=120
+                )
             if not result:
                 raise RuntimeError('本机紫鸟客户端无响应，请确认紫鸟已安装并启动。')
             status_code = str(result.get('statusCode', ''))
             if status_code != '0':
                 err = (result.get('err') or '').strip()
-                raise RuntimeError(
-                    f'紫鸟 getBrowserList 失败 (statusCode={status_code}): '
-                    f'{err or result}'
-                )
+                msg = _format_ziniao_list_error(status_code, err, result, creds)
+                if status_code == '-10003':
+                    self._auth_block = (
+                        cred_key,
+                        time.monotonic() + _AUTH_ERROR_COOLDOWN_S,
+                        msg,
+                    )
+                raise RuntimeError(msg)
+            self._auth_block = None
             raw_list = result.get('browserList', result.get('data', [])) or []
             self._profiles_cache = [
                 StoreProfile(

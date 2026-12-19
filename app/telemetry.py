@@ -3,7 +3,7 @@
 from datetime import datetime
 import functools
 from hashlib import sha256
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 import logging
 import os
 import platform
@@ -24,12 +24,21 @@ POSTHOG_HOST = 'https://t.vibe-sellers.com'
 INSTALL_ID_FILE = DATA_DIR / 'install_id'
 SETTINGS_KEY = 'telemetry_enabled'
 
+
 # Single source of truth: pyproject.toml's setuptools-scm config
 # (with its `fallback_version`) feeds the package metadata at build
-# time; importlib.metadata reads that here. If this raises at import,
-# the install is broken — let it surface loudly rather than masking
-# behind a duplicate fallback string.
-APP_VERSION = version('vibe-seller')
+# time; importlib.metadata reads that here. Standalone bundles (such as
+# Cindy Direct Ziniao MCP) run directly from extracted source without
+# installing the full vibe-seller wheel metadata, so fall back cleanly
+# on PackageNotFoundError.
+def _resolve_app_version() -> str:
+    try:
+        return version('vibe-seller')
+    except PackageNotFoundError:
+        return '0.0.0-standalone'
+
+
+APP_VERSION = _resolve_app_version()
 
 _client = None
 _install_id: str | None = None

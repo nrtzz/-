@@ -17,6 +17,7 @@ import argparse
 import importlib
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import zipfile
 
@@ -288,6 +289,67 @@ def _render_readme(version: str, sop_url: str) -> str:
     )
 
 
+def _smoke_test_packaged_runtime(pkg_dir: Path) -> None:
+    """Verify the packaged ``runtime/`` imports cleanly without repo or dist-info.
+
+    Runs in an isolated child interpreter where ``sys.path`` contains the
+    packaged ``runtime/`` directory + venv site-packages (with the full repo
+    root removed) and ``importlib.metadata.version('vibe-seller')`` is forced
+    to raise ``PackageNotFoundError`` — matching a colleague's standalone install.
+    """
+    runtime_dir = (pkg_dir / 'runtime').resolve()
+    repo_resolved = str(REPO_ROOT.resolve())
+    probe = (
+        'import importlib.metadata as _im, pathlib, sys\n'
+        f'_repo = pathlib.Path({repo_resolved!r}).resolve()\n'
+        '_clean = []\n'
+        'for _p in sys.path:\n'
+        '    if not _p:\n'
+        '        continue\n'
+        '    try:\n'
+        '        if pathlib.Path(_p).resolve() == _repo:\n'
+        '            continue\n'
+        '    except OSError:\n'
+        '        pass\n'
+        '    _clean.append(_p)\n'
+        f'sys.path = [{str(runtime_dir)!r}] + _clean\n'
+        '_orig_ver = _im.version\n'
+        'def _no_vs(name):\n'
+        '    if name == "vibe-seller":\n'
+        '        raise _im.PackageNotFoundError(name)\n'
+        '    return _orig_ver(name)\n'
+        '_im.version = _no_vs\n'
+        'import app.ziniao_mcp.server\n'
+        'import app.ziniao_mcp.__main__\n'
+        'import app.browser.ziniao_startup\n'
+        'import app.telemetry\n'
+        'from app.browser import ziniao, ziniao_utils\n'
+        'assert app.telemetry.APP_VERSION == "0.0.0-standalone"\n'
+        'spec = ziniao_utils._ziniao_win_app_spec()\n'
+        'assert spec.exe_names == ("ziniao.exe",)\n'
+        'assert ziniao.ZiniaoBackend\n'
+        'print("RUNTIME_SMOKE_OK", app.telemetry.APP_VERSION)\n'
+    )
+    proc = subprocess.run(
+        [sys.executable, '-c', probe],
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+        timeout=30,
+        cwd=str(runtime_dir),
+    )
+    if (
+        proc.returncode != 0
+        or 'RUNTIME_SMOKE_OK' not in proc.stdout
+        or 'Builtin plugin failed' in proc.stderr
+    ):
+        raise RuntimeError(
+            'Packaged runtime smoke check failed:\n'
+            f'stdout: {proc.stdout}\nstderr: {proc.stderr}'
+        )
+
+
 def build_package(
     *,
     repo_root: Path = REPO_ROOT,
@@ -355,6 +417,9 @@ def build_package(
     # 5. Quick-start README.
     readme_text = _render_readme(version, sop_url)
     (pkg_dir / '使用说明.txt').write_text(readme_text, encoding='utf-8-sig')
+
+    # 5b. Isolated standalone smoke check (no repo root, no vibe-seller dist-info).
+    _smoke_test_packaged_runtime(pkg_dir)
 
     # 6. Create ZIP archive.
     zip_path = dist_dir / f'{PACKAGE_DIR_NAME}-{version}.zip'

@@ -148,6 +148,28 @@ async def try_connect_ziniao(
     return result, gateway
 
 
+_FALLBACK_ZINIAO_SPEC = win_locator.WinAppSpec(
+    key='ziniao',
+    display_name='Ziniao',
+    exe_names=('ziniao.exe',),
+    match_tokens=('ziniao', '紫鸟'),
+    dir_names=('ziniao', '紫鸟', '紫鸟浏览器'),
+)
+
+
+def _ziniao_win_app_spec() -> win_locator.WinAppSpec:
+    """Return Ziniao's WinAppSpec without booting the full plugin registry.
+
+    Honors an explicit monkeypatch on ``win_locator.ZINIAO_SPEC`` (if present
+    in ``__dict__``); otherwise returns ``_FALLBACK_ZINIAO_SPEC`` directly so
+    lightweight standalone bundles (which omit ``app.builtin_plugin``) never
+    trigger plugin-load tracebacks.
+    """
+    if 'ZINIAO_SPEC' in win_locator.__dict__:
+        return win_locator.__dict__['ZINIAO_SPEC']
+    return _FALLBACK_ZINIAO_SPEC
+
+
 def find_ziniao_exe_windows() -> str | None:
     """Best-effort resolution of the ziniao.exe full path on Windows.
 
@@ -167,7 +189,7 @@ def find_ziniao_exe_windows() -> str | None:
     """
     if not IS_WINDOWS:
         return None
-    located = win_locator.locate(win_locator.ZINIAO_SPEC)
+    located = win_locator.locate(_ziniao_win_app_spec())
     return located.exe_path if located else None
 
 
@@ -185,7 +207,7 @@ def _resolve_windows_client_path(client_path: str) -> str:
     found = find_ziniao_exe_windows()
     if found:
         return found
-    raise RuntimeError(win_locator.not_found_message(win_locator.ZINIAO_SPEC))
+    raise RuntimeError(win_locator.not_found_message(_ziniao_win_app_spec()))
 
 
 def build_launch_cmd(client_path: str, socket_port: int) -> list[str]:

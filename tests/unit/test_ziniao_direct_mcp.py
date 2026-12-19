@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.metadata
 from pathlib import Path
 import sqlite3
 from unittest import mock
@@ -10,9 +11,11 @@ import httpx
 import openpyxl
 import pytest
 
+from app import telemetry
+from app.browser import win_app_locator, ziniao_utils
 from app.browser.base import BrowserSessionInfo
 from app.utils.crypto import encrypt_password
-from app.ziniao_mcp import accounts as acc_mod
+from app.ziniao_mcp import accounts as acc_mod, session as sess_mod
 from app.ziniao_mcp.browser_ops import inspect_downloads
 from app.ziniao_mcp.server import create_app
 from app.ziniao_mcp.session import StoreProfile, ZiniaoSessionManager
@@ -434,3 +437,82 @@ def test_non_interactive_account_and_silent_autostart(
     assert ', 0, False' in vbs_text
     assert remove_autostart(startup_dir=startup_dir) is True
     assert not vbs.exists()
+
+
+def test_telemetry_and_ziniao_spec_survive_standalone_packaging(monkeypatch):
+    """Standalone zips omit vibe-seller dist-info and app.builtin_plugin."""
+
+    def _missing(_name: str) -> str:
+        raise importlib.metadata.PackageNotFoundError('vibe-seller')
+
+    monkeypatch.setattr(telemetry, 'version', _missing)
+    assert telemetry._resolve_app_version() == '0.0.0-standalone'
+
+    def _no_builtin(_name: str):
+        raise ModuleNotFoundError("No module named 'app.builtin_plugin'")
+
+    monkeypatch.setattr(win_app_locator, '__getattr__', _no_builtin)
+    spec = ziniao_utils._ziniao_win_app_spec()
+    assert spec.exe_names == ('ziniao.exe',)
+    assert '紫鸟' in spec.match_tokens
+
+
+@pytest.mark.asyncio
+async def test_list_stores_single_shot_and_10003_circuit_breaker(
+    monkeypatch, tmp_path
+):
+    """list_stores must not double-send getBrowserList or hammer -10003."""
+    acc_mod.save_ziniao_credentials_sync(
+        company='TestCo',
+        username='15594846820',
+        password='pw1',
+        vibe_dir=tmp_path,
+    )
+
+    calls: list[dict] = []
+    ensure_calls: list[int] = []
+
+    async def _fake_try_connect(port: int, req: dict, timeout: float = 15):
+        calls.append(req)
+        if req['username'] == '15594846820':
+            return {'statusCode': -10003, 'err': '用户名或密码错误'}, '127.0.0.1'
+        return {
+            'statusCode': 0,
+            'browserList': [
+                {'browserOauth': 'oa_1', 'browserName': 'Shop-US'}
+            ],
+        }, '127.0.0.1'
+
+    async def _fake_ensure(*args, **kwargs):
+        ensure_calls.append(1)
+
+    monkeypatch.setattr(sess_mod, 'try_connect_ziniao', _fake_try_connect)
+    monkeypatch.setattr(sess_mod, 'ensure_ziniao_running', _fake_ensure)
+
+    mgr = sess_mod.ZiniaoSessionManager(vibe_dir=tmp_path)
+
+    # 1st call hits Ziniao ONCE (never calls ensure_ziniao_running) and warns
+    # explicitly about phone-like username.
+    with pytest.raises(RuntimeError, match='疑似手机号'):
+        await mgr.list_stores(refresh=True)
+    assert len(calls) == 1
+    assert len(ensure_calls) == 0
+
+    # Immediate 2nd call with identical credentials is blocked locally by the
+    # circuit-breaker so we NEVER burn Ziniao's 10-minute lockout quota.
+    with pytest.raises(RuntimeError, match='疑似手机号'):
+        await mgr.list_stores(refresh=True)
+    assert len(calls) == 1
+
+    # Updating credentials immediately clears the circuit-breaker and succeeds.
+    acc_mod.save_ziniao_credentials_sync(
+        company='TestCo',
+        username='yh15594846820',
+        password='pw2',
+        vibe_dir=tmp_path,
+    )
+    res = await mgr.list_stores(refresh=True)
+    assert res['total'] == 1
+    assert res['stores'][0]['store_name'] == 'Shop-US'
+    assert len(calls) == 2
+    assert len(ensure_calls) == 0

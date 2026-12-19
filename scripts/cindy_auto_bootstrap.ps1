@@ -8,6 +8,7 @@ param(
     [string]$InstallDir = "$env:USERPROFILE\Cindy-Ziniao-MCP",
     [string]$ZipPath = "",
     [int]$Port = 17777,
+    [switch]$ForceUpdate,
     [switch]$SkipAutostart,
     [switch]$SkipStart
 )
@@ -108,12 +109,20 @@ function Find-Python311Plus {
     return $null
 }
 
-# ---- Step 1: Ensure package files exist in $InstallDir ----
+# ---- Step 0: Stop any already-running service before upgrading runtime files ----
+$existingVenvPy = Join-Path $InstallDir ".venv\Scripts\python.exe"
+$existingLauncher = Resolve-LauncherPath $InstallDir
+$needExtract = $ForceUpdate -or ($ZipPath -and (Test-Path $ZipPath)) -or (-not $existingLauncher)
+if ($needExtract -and (Test-Path $existingVenvPy) -and $existingLauncher) {
+    $null = Invoke-NativeCapture $existingVenvPy @($existingLauncher, "stop", "--port", "$Port")
+}
+
+# ---- Step 1: Ensure package files exist (or upgrade cleanly) in $InstallDir ----
 $extractedFrom = ""
 if ($ZipPath -and (Test-Path $ZipPath)) {
     Expand-ZipNormalized -ArchivePath $ZipPath -DestDir $InstallDir
     $extractedFrom = $ZipPath
-} elseif (-not (Resolve-LauncherPath $InstallDir)) {
+} elseif ($needExtract) {
     $localZip = $null
     foreach ($searchDir in @("$env:USERPROFILE\Downloads", "$env:USERPROFILE\Desktop")) {
         if (Test-Path $searchDir) {
@@ -197,6 +206,9 @@ $needsAccount = ($accRes.Code -ne 0)
 $started = $false
 $verified = $false
 if (-not $needsAccount -and -not $SkipStart) {
+    if ($needExtract) {
+        $null = Invoke-NativeCapture $venvPy @($launcher, "stop", "--port", "$Port")
+    }
     $sRc = Invoke-Native $venvPy @($launcher, "start", "--port", "$Port", "--quiet")
     if ($sRc -eq 0) {
         $started = $true
