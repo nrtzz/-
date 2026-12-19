@@ -40,32 +40,36 @@
 
 ### 自动步骤 1：运行非交互引导安装（自动获取包 + 装 `uv`/Python + 16 轻量包 + 写入 15 套技能 + 配开机静默自启）
 
-执行以下 PowerShell（优先使用本地已下载的飞书附件压缩包，若无则自动从公共仓库拉取，内置清华 PyPI 镜像回退）：
+**获取压缩包优先级（国内网络零踩坑）**：
+1. **最优先（国内极速、不依赖外网）**：如果你当前有飞书文档附件下载工具（如 `lark-cli docs +media-download` 或飞书 MCP），先直接把本文档「附件 ① `Cindy-紫鸟直连安装包-v1.2.zip`」下载到 `$env:USERPROFILE\Downloads\Cindy-紫鸟直连安装包-v1.2.zip`；
+2. 若本机 `Downloads` / `Desktop` 已有压缩包，下方命令会自动识别并使用；
+3. 若本机没有压缩包，下方命令会自动从 `https://github.com/nrtzz/-/archive/refs/heads/main.zip` 拉取（不走国内易超时的 `raw.githubusercontent.com`）。
+
+直接执行以下 PowerShell（100% 非交互，内置清华 PyPI 镜像回退）：
 
 ```powershell
 $inst = "$env:USERPROFILE\Cindy-Ziniao-MCP"
-$boot = Join-Path $env:TEMP "cindy_auto_bootstrap.ps1"
 $localZip = Get-ChildItem "$env:USERPROFILE\Downloads","$env:USERPROFILE\Desktop" -Filter "*Cindy*紫鸟*.zip" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 
-if ($localZip) {
-    $stage = Join-Path $env:TEMP ("zn-" + [guid]::NewGuid().ToString("N"))
-    Expand-Archive -Path $localZip.FullName -DestinationPath $stage -Force
-    $ps1 = Get-ChildItem $stage -Recurse -Filter "cindy-auto-install.ps1" | Select-Object -First 1
-    if ($ps1) {
-        powershell -NoProfile -ExecutionPolicy Bypass -File $ps1.FullName -InstallDir $inst -ZipPath $localZip.FullName -Port 17777
-    } else {
-        throw "未在压缩包中找到 cindy-auto-install.ps1，请确认下载的是 v1.2 及以上安装包。"
-    }
-    Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
-} else {
+if (-not $localZip) {
+    $ghZip = Join-Path $env:TEMP ("zn-gh-" + [guid]::NewGuid().ToString("N") + ".zip")
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/nrtzz/-/main/scripts/cindy_auto_bootstrap.ps1" -OutFile $boot -TimeoutSec 30 -UseBasicParsing
-    powershell -NoProfile -ExecutionPolicy Bypass -File $boot -InstallDir $inst -Port 17777
+    Invoke-WebRequest -Uri "https://github.com/nrtzz/-/archive/refs/heads/main.zip" -OutFile $ghZip -TimeoutSec 60 -UseBasicParsing
+    $zipToUse = $ghZip
+} else {
+    $zipToUse = $localZip.FullName
 }
+
+$stage = Join-Path $env:TEMP ("zn-stage-" + [guid]::NewGuid().ToString("N"))
+Expand-Archive -Path $zipToUse -DestinationPath $stage -Force
+$ps1 = Get-ChildItem $stage -Recurse -Include "cindy-auto-install.ps1","cindy_auto_bootstrap.ps1" | Select-Object -First 1
+if (-not $ps1) { throw "未在压缩包中找到自动安装脚本，请确认使用的是 v1.2 及以上安装包。" }
+powershell -NoProfile -ExecutionPolicy Bypass -File $ps1.FullName -InstallDir $inst -ZipPath $zipToUse -Port 17777
+Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+if ($ghZip) { Remove-Item $ghZip -Force -ErrorAction SilentlyContinue }
 ```
 
-- 如果你拥有飞书文档附件下载能力，也可直接先把本文档附件 `Cindy-紫鸟直连安装包-v1.2.zip` 下载到 `$env:USERPROFILE\Downloads\` 再运行上方命令。
-- 如果本机既没有本地压缩包又无法访问 GitHub，请立即提示同事：「请点一下飞书文档里『附件 ① Cindy-紫鸟直连安装包-v1.2.zip』下载到电脑『下载』文件夹，下完回复我『好了』我就继续全自动装完。」
+- 如果本机没有飞书附件下载权限且无法访问 GitHub，请立即提示同事：「请点一下本飞书文档里『附件 ① Cindy-紫鸟直连安装包-v1.2.zip』下载到电脑『下载』文件夹，下完回复我『好了』我就继续全自动装完。」
 
 ### 自动步骤 2：读取 `CINDY_AUTO_BOOTSTRAP_RESULT` 判断是否需要录入本机紫鸟账号
 
